@@ -14,7 +14,7 @@ import java.util.List;
  *
  * <p>These cover the arithmetic and the refusals. What they cannot cover is the two network calls
  * that feed them, so the numbers used here are the ones the live markets carried when this was
- * written: BTCB2 at $700 on Neoxa, BTC at $79,857 elsewhere.
+ * written: BTCB2 at $700 on Neoxa (its market until it closed; now NonKYC), BTC at $79,857 elsewhere.
  */
 public class ExchangeSourceTest {
     /** Coingecko's BTC quotes on the day, used only as a pair to divide. */
@@ -26,7 +26,7 @@ public class ExchangeSourceTest {
     @Test
     public void theOnlyChoicesAreTheChainsOwnMarketAndNone() {
         List<ExchangeSource> sources = Arrays.asList(ExchangeSource.values());
-        Assertions.assertEquals(List.of(ExchangeSource.NONE, ExchangeSource.NEOXA), sources,
+        Assertions.assertEquals(List.of(ExchangeSource.NONE, ExchangeSource.NONKYC), sources,
                 "the BTC sources price the wrong asset and must not be selectable");
     }
 
@@ -70,8 +70,7 @@ public class ExchangeSourceTest {
     /**
      * A wallet is not worth nothing merely because a market has never traded.
      *
-     * <p>Neoxa reports a last price of zero for a listed but untraded pair, and BTCB2 has three of
-     * those. Rendering that as a price says the coins are worthless rather than that the price is
+     * <p>A market reports a last price of zero for a listed but untraded pair. Rendering that as a price says the coins are worthless rather than that the price is
      * unknown.
      */
     @Test
@@ -120,7 +119,7 @@ public class ExchangeSourceTest {
     /**
      * Dollars survive a conversion outage.
      *
-     * <p>BTCB2 trades in dollars, so quoting it needs only Neoxa; every other currency borrows a
+     * <p>BTCB2 trades in dollars, so quoting it needs only NonKYC; every other currency borrows a
      * conversion from Coingecko. If the currency list were simply whatever Coingecko returned, a
      * Coingecko outage would take away the one currency that was still perfectly quotable and leave
      * the picker disabled on a wallet whose rate was fine.
@@ -150,6 +149,6 @@ public class ExchangeSourceTest {
     @Test
     public void thereIsNoHistoryToChartYet() {
         Assertions.assertEquals(Collections.emptyMap(),
-                ExchangeSource.NEOXA.getHistoricalExchangeRates(Currency.getInstance("USD"), new Date(0), new Date()));
+                ExchangeSource.NONKYC.getHistoricalExchangeRates(Currency.getInstance("USD"), new Date(0), new Date()));
     }
 }

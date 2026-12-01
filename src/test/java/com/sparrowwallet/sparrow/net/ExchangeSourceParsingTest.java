@@ -39,36 +39,61 @@ public class ExchangeSourceParsingTest {
     }
 
     @Test
-    public void theLiveTickerFeedYieldsAPrice() throws Exception {
-        ExchangeSource.NeoxaTickers tickers = parse("neoxa-cmc-ticker.json", ExchangeSource.NeoxaTickers.class);
+    public void theLiveMarketYieldsAPrice() throws Exception {
+        ExchangeSource.NonKYCMarket market = parse("nonkyc-btcb2-usdt-market.json", ExchangeSource.NonKYCMarket.class);
 
-        Assertions.assertFalse(tickers.tickers.isEmpty(), "the object is keyed by pair, and every key is data");
-        Assertions.assertTrue(tickers.tickers.containsKey("BTCB2_USDC"), "the pair the dollar price is read from");
+        Double price = ExchangeSource.btcb2Price(market);
+        Assertions.assertNotNull(price, "a real capture must yield a price");
+        Assertions.assertEquals(Double.parseDouble(market.lastPrice), price);
+    }
 
-        Double price = ExchangeSource.btcb2Price(tickers);
+    @Test
+    public void theLiveCoinCodexAnswerYieldsAPrice() throws Exception {
+        ExchangeSource.CoinCodexCoin coin = parse("coincodex-btcb21.json", ExchangeSource.CoinCodexCoin.class);
+
+        Double price = ExchangeSource.coinCodexPrice(coin);
         Assertions.assertNotNull(price, "a real capture must yield a price");
         Assertions.assertTrue(price > 0.0d);
     }
 
     /**
-     * BTCB2 has pairs that have never traded, and those report a last price of zero. Rendering one as a
-     * price would say the coins are worth nothing rather than that the price is unknown, so the fixture
-     * is checked to still contain such a pair: it is what makes the guard worth having.
+     * Another market, a paused one, an untraded one, or CoinCodex's own "BTCB2" (another coin, worth
+     * hundreds of times more) is no price at all.
      */
     @Test
-    public void theLiveFeedStillCarriesUntradedPairs() throws Exception {
-        ExchangeSource.NeoxaTickers tickers = parse("neoxa-cmc-ticker.json", ExchangeSource.NeoxaTickers.class);
+    public void anythingButThisMarketTradingYieldsNoPrice() throws Exception {
+        ExchangeSource.NonKYCMarket market = parse("nonkyc-btcb2-usdt-market.json", ExchangeSource.NonKYCMarket.class);
+        market.isPaused = true;
+        Assertions.assertNull(ExchangeSource.btcb2Price(market));
+        market.isPaused = false;
+        market.isActive = false;
+        Assertions.assertNull(ExchangeSource.btcb2Price(market));
+        market.isActive = true;
+        market.lastPrice = "0";
+        Assertions.assertNull(ExchangeSource.btcb2Price(market));
+        market.lastPrice = "200";
+        market.symbol = "BTCB2/BTC";
+        Assertions.assertNull(ExchangeSource.btcb2Price(market));
+        Assertions.assertNull(ExchangeSource.btcb2Price(new ExchangeSource.NonKYCMarket()));
+        Assertions.assertNull(ExchangeSource.btcb2Price(null));
 
-        long untraded = tickers.tickers.values().stream()
-                .filter(t -> t.last_price != null && t.last_price == 0.0d).count();
-        Assertions.assertTrue(untraded > 0,
-                "the guard against reporting zero as a price is exercised by real data, not only by a unit test");
+        ExchangeSource.CoinCodexCoin other = new ExchangeSource.CoinCodexCoin();
+        other.slug = "bitcoin-avalanche-bridged-btc-b";
+        other.last_price_usd = 58800d;
+        Assertions.assertNull(ExchangeSource.coinCodexPrice(other));
+        Assertions.assertNull(ExchangeSource.coinCodexPrice(null));
     }
 
+    /**
+     * Settings saved while the market was Neoxa name NEOXA; they must read as NonKYC rather than as no
+     * source at all, which would turn the fiat estimate off.
+     */
     @Test
-    public void aFeedWithoutThePairYieldsNoPrice() {
-        Assertions.assertNull(ExchangeSource.btcb2Price(new ExchangeSource.NeoxaTickers()));
-        Assertions.assertNull(ExchangeSource.btcb2Price(null));
+    public void aSettingSavedAsNeoxaReadsAsNonKYC() {
+        com.google.gson.Gson gson = new com.google.gson.Gson();
+        Assertions.assertEquals(ExchangeSource.NONKYC, gson.fromJson("\"NEOXA\"", ExchangeSource.class));
+        Assertions.assertEquals(ExchangeSource.NONKYC, gson.fromJson("\"NONKYC\"", ExchangeSource.class));
+        Assertions.assertEquals("\"NONKYC\"", gson.toJson(ExchangeSource.NONKYC));
     }
 
     @Test
@@ -109,7 +134,7 @@ public class ExchangeSourceParsingTest {
      */
     @Test
     public void theTwoLiveResponsesProduceAPlausibleEstimate() throws Exception {
-        Double btcb2Usd = ExchangeSource.btcb2Price(parse("neoxa-cmc-ticker.json", ExchangeSource.NeoxaTickers.class));
+        Double btcb2Usd = ExchangeSource.btcb2Price(parse("nonkyc-btcb2-usdt-market.json", ExchangeSource.NonKYCMarket.class));
         ExchangeSource.CoinGeckoRates rates = parse("coingecko-exchange-rates.json", ExchangeSource.CoinGeckoRates.class);
 
         Double eur = ExchangeSource.usdToCurrency(btcb2Usd, ExchangeSource.getRate(rates, "USD"), ExchangeSource.getRate(rates, "EUR"));

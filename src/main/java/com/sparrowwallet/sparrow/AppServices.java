@@ -121,7 +121,7 @@ public class AppServices {
      */
     private static final boolean UPDATE_CHECK_AVAILABLE = false;
 
-    private static final ExchangeSource DEFAULT_EXCHANGE_SOURCE = ExchangeSource.NEOXA;
+    private static final ExchangeSource DEFAULT_EXCHANGE_SOURCE = ExchangeSource.NONKYC;
     private static final Currency DEFAULT_FIAT_CURRENCY = Currency.getInstance("USD");
     private static final String TOR_DEFAULT_PROXY_CIRCUIT_ID = "default";
 

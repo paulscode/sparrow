@@ -72,7 +72,7 @@ public class GeneralDialog extends DialogWindow {
         unitFormat.setSelectedIndex(Config.get().getUnitFormat() == UnitFormat.COMMA ? 1 : 0);
 
         if(Config.get().getExchangeSource() == null) {
-            Config.get().setExchangeSource(ExchangeSource.NEOXA);
+            Config.get().setExchangeSource(ExchangeSource.NONKYC);
         }
         exchangeSource.setSelectedItem(Config.get().getExchangeSource());
 

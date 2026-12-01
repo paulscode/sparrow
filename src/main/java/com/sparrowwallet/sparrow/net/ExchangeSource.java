@@ -1,8 +1,7 @@
 package com.sparrowwallet.sparrow.net;
 
-import com.fasterxml.jackson.annotation.JsonAnyGetter;
-import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.google.gson.annotations.SerializedName;
 import com.sparrowwallet.sparrow.AppServices;
 import com.sparrowwallet.sparrow.event.ExchangeRatesUpdatedEvent;
 import javafx.concurrent.ScheduledService;
@@ -25,6 +24,9 @@ import java.util.stream.Collectors;
  * $79,800 and BTCB2 near $700, they overstate a balance by roughly 114 times. A wrong number carries
  * further than a missing one, so they are gone rather than merely not the default. What is left is
  * the chain's own market, and None.
+ *
+ * <p>The chain's market was the Neoxa exchange until it was breached and closed in November 2026; it is
+ * now NonKYC. Settings saved while it was Neoxa name {@code NEOXA}, which reads as {@link #NONKYC}.
  */
 public enum ExchangeSource {
     NONE("None", null) {
@@ -43,7 +45,8 @@ public enum ExchangeSource {
             return Collections.emptyMap();
         }
     },
-    NEOXA("Neoxa", "No historical rates") {
+    @SerializedName(value = "NONKYC", alternate = {"NEOXA"})
+    NONKYC("NonKYC", "No historical rates") {
         @Override
         public List<Currency> getSupportedCurrencies() {
             //Every fiat Coingecko lists, because the dollar price is carried into the others by the
@@ -68,32 +71,35 @@ public enum ExchangeSource {
         }
 
         /**
-         * BTCB2 in dollars, from the deepest market it has.
+         * BTCB2 in dollars: NonKYC's BTCB2_USDT market, or CoinCodex's price while NonKYC can't be
+         * read or has paused that market.
          *
-         * <p>BTCB2_USDC is used rather than BTCB2_BTC multiplied by an outside BTC price, which is
-         * the obvious construction and is wrong here. The BTCB2/BTC pair is quoted against Neoxa's
-         * own BTC market, and that market is thin enough to drift: it has priced BTC around $74,100
-         * while the wider market was near $79,857, on a day's volume of 2.5 BTC. Multiplying by an
-         * outside BTC price therefore counts that gap twice and reads about 9% high ($763 against
-         * the $700 the USDC market and the USDT market both agree on).
-         *
-         * <p>USDC is treated as a dollar. That is an approximation, and this venue is loose enough
-         * that its own USDT/USDC pair does not reconcile with its two BTCB2 pairs to better than a
-         * few percent. It is well inside the error that matters for an estimate on an asset that
-         * moved 47% in a day.
+         * <p>BTCB2_USDT is used rather than BTCB2_BTC multiplied by an outside BTC price, which is
+         * the obvious construction and is wrong here: a thin BTC market drifts from the wider one,
+         * and multiplying by an outside BTC price counts that gap twice. USDT is treated as a dollar,
+         * an approximation well inside the error that matters for an estimate on an asset this
+         * volatile.
          */
         private Double getBtcb2Usd() {
-            String url = "https://neoxa.exchange/api/v1/cmc/ticker";
+            Double price = requestPrice(NONKYC_URL, NonKYCMarket.class);
+            if(price == null) {
+                price = requestPrice(COINCODEX_URL, CoinCodexCoin.class);
+            }
 
+            return price;
+        }
+
+        private <T> Double requestPrice(String url, Class<T> type) {
             if(log.isInfoEnabled()) {
                 log.info("Requesting exchange rates from " + url);
             }
 
             HttpClientService httpClientService = AppServices.getHttpClientService();
             try {
-                Double price = btcb2Price(httpClientService.requestJson(url, NeoxaTickers.class, HTTP_HEADERS));
+                T reply = httpClientService.requestJson(url, type, HTTP_HEADERS);
+                Double price = reply instanceof NonKYCMarket market ? btcb2Price(market) : coinCodexPrice((CoinCodexCoin)reply);
                 if(price == null) {
-                    log.warn("No usable " + BTCB2_USD_PAIR + " price at " + url);
+                    log.warn("No usable BTCB2 price at " + url);
                 }
 
                 return price;
@@ -129,8 +135,7 @@ public enum ExchangeSource {
 
         @Override
         public Map<Date, Double> getHistoricalExchangeRates(Currency currency, Date start, Date end) {
-            //Neoxa serves individual trades rather than a daily series, and BTCB2 has only been
-            //listed for days, so there is no history worth charting yet.
+            //Not charted: BTCB2's history is short, and its market changed venue when Neoxa closed.
             return Collections.emptyMap();
         }
     };
@@ -141,10 +146,13 @@ public enum ExchangeSource {
     private static final String USD = "USD";
 
     /**
-     * The market the dollar price is read from. BTCB2's deepest pair by a wide margin: around 1126
-     * BTCB2 a day against 19 on BTCB2_USDT, and quoted a tick wide at 699/700.
+     * The market the dollar price is read from, and what stands in for it. CoinCodex lists BTCB2 as
+     * BTCB21 (shown as XBT); its own "BTCB2" is another coin, so the answer's slug is checked too.
      */
-    private static final String BTCB2_USD_PAIR = "BTCB2_USDC";
+    static final String NONKYC_URL = "https://api.nonkyc.io/api/v2/market/getbysymbol/BTCB2_USDT";
+    static final String NONKYC_SYMBOL = "BTCB2/USDT";
+    static final String COINCODEX_URL = "https://coincodex.com/api/coincodex/get_coin/BTCB21";
+    static final String COINCODEX_SLUG = "bitcoin-blake2b";
 
     private final String name;
     private final String description;
@@ -161,15 +169,30 @@ public enum ExchangeSource {
     public abstract Map<Date, Double> getHistoricalExchangeRates(Currency currency, Date start, Date end);
 
     /**
-     * BTCB2 in dollars, out of a parsed ticker feed, or null if the feed does not carry a usable one.
+     * BTCB2 in dollars out of NonKYC's market, or null unless it is this market and it is trading.
      */
-    static Double btcb2Price(NeoxaTickers tickers) {
-        if(tickers == null) {
+    static Double btcb2Price(NonKYCMarket market) {
+        if(market == null || !NONKYC_SYMBOL.equals(market.symbol) || !Boolean.TRUE.equals(market.isActive)
+                || Boolean.TRUE.equals(market.isPaused)) {
             return null;
         }
 
-        NeoxaTicker ticker = tickers.tickers.get(BTCB2_USD_PAIR);
-        return ticker == null ? null : validPrice(ticker.last_price);
+        try {
+            return market.lastPrice == null ? null : validPrice(Double.parseDouble(market.lastPrice));
+        } catch(NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * BTCB2 in dollars out of CoinCodex's answer, or null unless it is for this coin.
+     */
+    static Double coinCodexPrice(CoinCodexCoin coin) {
+        if(coin == null || !COINCODEX_SLUG.equals(coin.slug)) {
+            return null;
+        }
+
+        return validPrice(coin.last_price_usd);
     }
 
     /**
@@ -205,7 +228,7 @@ public enum ExchangeSource {
     /**
      * The convertible currencies, with dollars guaranteed to be among them and first.
      *
-     * <p>Dollars are the currency BTCB2 actually trades in, and quoting it needs nothing but Neoxa.
+     * <p>Dollars are the currency BTCB2 actually trades in, and quoting it needs nothing but NonKYC.
      * Everything else is reached by borrowing a conversion from Coingecko, so a Coingecko outage
      * empties that list. Without this, such an outage would also take away the one currency that
      * was still working, and leave the picker disabled on a wallet whose rate was fine.
@@ -350,30 +373,20 @@ public enum ExchangeSource {
         public String type;
     }
 
-    /**
-     * The CoinMarketCap-shaped feed, which is an object keyed by pair rather than a list. Captured
-     * with an any-setter for the same reason mempool.space's rates were: the keys are the data.
-     */
-    static class NeoxaTickers {
-        public final Map<String, NeoxaTicker> tickers = new LinkedHashMap<>();
-
-        @JsonAnyGetter
-        public Map<String, NeoxaTicker> getTickers() {
-            return tickers;
-        }
-
-        @JsonAnySetter
-        public void setTicker(String name, NeoxaTicker value) {
-            tickers.put(name, value);
-        }
+    //Annotated because these feeds carry many fields we do not read and add more over time, and an
+    //unknown key must not be able to take the fiat estimate down with it. NonKYC sends its numbers
+    //as strings.
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    static class NonKYCMarket {
+        public String symbol;
+        public String lastPrice;
+        public Boolean isActive;
+        public Boolean isPaused;
     }
 
-    //Annotated because this feed carries fields we do not read (volumes, 24h ranges) and adds more
-    //over time, and an unknown key must not be able to take the fiat estimate down with it.
     @JsonIgnoreProperties(ignoreUnknown = true)
-    static class NeoxaTicker {
-        public Double last_price;
-        public Double highest_bid;
-        public Double lowest_ask;
+    static class CoinCodexCoin {
+        public String slug;
+        public Double last_price_usd;
     }
 }

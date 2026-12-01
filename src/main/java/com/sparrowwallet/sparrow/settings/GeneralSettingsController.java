@@ -158,7 +158,7 @@ public class GeneralSettingsController extends SettingsDetailController {
             //A null source is also what an existing install lands on after this change, because the
             //config still says COINGECKO and that no longer parses to anything. So this branch is
             //the upgrade path, not just the fresh-install one.
-            exchangeSource.setValue(ExchangeSource.NEOXA);
+            exchangeSource.setValue(ExchangeSource.NONKYC);
             config.setExchangeSource(exchangeSource.getValue());
         }
 
