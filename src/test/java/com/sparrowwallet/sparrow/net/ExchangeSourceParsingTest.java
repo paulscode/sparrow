@@ -40,7 +40,7 @@ public class ExchangeSourceParsingTest {
 
     @Test
     public void theLiveMarketYieldsAPrice() throws Exception {
-        ExchangeSource.NonKYCMarket market = parse("nonkyc-btcb2-usdt-market.json", ExchangeSource.NonKYCMarket.class);
+        ExchangeSource.NonKYCMarket market = parse("nonkyc-xbt-usdt-market.json", ExchangeSource.NonKYCMarket.class);
 
         Double price = ExchangeSource.btcb2Price(market);
         Assertions.assertNotNull(price, "a real capture must yield a price");
@@ -57,12 +57,12 @@ public class ExchangeSourceParsingTest {
     }
 
     /**
-     * Another market, a paused one, an untraded one, or CoinCodex's own "BTCB2" (another coin, worth
-     * hundreds of times more) is no price at all.
+     * Another market, a paused one, an untraded one, a market for another coin, or CoinCodex's own
+     * "BTCB2" (another coin, worth hundreds of times more) is no price at all.
      */
     @Test
     public void anythingButThisMarketTradingYieldsNoPrice() throws Exception {
-        ExchangeSource.NonKYCMarket market = parse("nonkyc-btcb2-usdt-market.json", ExchangeSource.NonKYCMarket.class);
+        ExchangeSource.NonKYCMarket market = parse("nonkyc-xbt-usdt-market.json", ExchangeSource.NonKYCMarket.class);
         market.isPaused = true;
         Assertions.assertNull(ExchangeSource.btcb2Price(market));
         market.isPaused = false;
@@ -72,7 +72,18 @@ public class ExchangeSourceParsingTest {
         market.lastPrice = "0";
         Assertions.assertNull(ExchangeSource.btcb2Price(market));
         market.lastPrice = "200";
-        market.symbol = "BTCB2/BTC";
+        Assertions.assertEquals(200d, ExchangeSource.btcb2Price(market));
+        market.primaryName = "BITCOIN BLAKE2B";
+        Assertions.assertEquals(200d, ExchangeSource.btcb2Price(market), "the coin's name matches in any case");
+        market.primaryName = "Bitcoin Avalanche Bridged";
+        Assertions.assertNull(ExchangeSource.btcb2Price(market));
+        market.primaryName = null;
+        Assertions.assertNull(ExchangeSource.btcb2Price(market));
+        market.primaryName = "Bitcoin Blake2B";
+        market.symbol = "XBT/BTC";
+        Assertions.assertNull(ExchangeSource.btcb2Price(market));
+        //The symbol before NonKYC's rename to XBT; it may be given to another coin
+        market.symbol = "BTCB2/USDT";
         Assertions.assertNull(ExchangeSource.btcb2Price(market));
         Assertions.assertNull(ExchangeSource.btcb2Price(new ExchangeSource.NonKYCMarket()));
         Assertions.assertNull(ExchangeSource.btcb2Price(null));
@@ -134,7 +145,7 @@ public class ExchangeSourceParsingTest {
      */
     @Test
     public void theTwoLiveResponsesProduceAPlausibleEstimate() throws Exception {
-        Double btcb2Usd = ExchangeSource.btcb2Price(parse("nonkyc-btcb2-usdt-market.json", ExchangeSource.NonKYCMarket.class));
+        Double btcb2Usd = ExchangeSource.btcb2Price(parse("nonkyc-xbt-usdt-market.json", ExchangeSource.NonKYCMarket.class));
         ExchangeSource.CoinGeckoRates rates = parse("coingecko-exchange-rates.json", ExchangeSource.CoinGeckoRates.class);
 
         Double eur = ExchangeSource.usdToCurrency(btcb2Usd, ExchangeSource.getRate(rates, "USD"), ExchangeSource.getRate(rates, "EUR"));

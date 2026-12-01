@@ -71,10 +71,10 @@ public enum ExchangeSource {
         }
 
         /**
-         * BTCB2 in dollars: NonKYC's BTCB2_USDT market, or CoinCodex's price while NonKYC can't be
+         * BTCB2 in dollars: NonKYC's XBT_USDT market, or CoinCodex's price while NonKYC can't be
          * read or has paused that market.
          *
-         * <p>BTCB2_USDT is used rather than BTCB2_BTC multiplied by an outside BTC price, which is
+         * <p>XBT_USDT is used rather than XBT_BTC multiplied by an outside BTC price, which is
          * the obvious construction and is wrong here: a thin BTC market drifts from the wider one,
          * and multiplying by an outside BTC price counts that gap twice. USDT is treated as a dollar,
          * an approximation well inside the error that matters for an estimate on an asset this
@@ -146,11 +146,16 @@ public enum ExchangeSource {
     private static final String USD = "USD";
 
     /**
-     * The market the dollar price is read from, and what stands in for it. CoinCodex lists BTCB2 as
-     * BTCB21 (shown as XBT); its own "BTCB2" is another coin, so the answer's slug is checked too.
+     * The market the dollar price is read from, and what stands in for it.
+     *
+     * <p>NonKYC renamed BTCB2's ticker to XBT on 2026-12-01, keeping the same markets. The old
+     * BTCB2 symbols are not tried as well: a freed symbol can be given to another coin. For the same
+     * reason the answer has to name the coin, not just the market. CoinCodex lists BTCB2 as BTCB21
+     * (shown as XBT); its own "BTCB2" is another coin, so the answer's slug is checked too.
      */
-    static final String NONKYC_URL = "https://api.nonkyc.io/api/v2/market/getbysymbol/BTCB2_USDT";
-    static final String NONKYC_SYMBOL = "BTCB2/USDT";
+    static final String NONKYC_URL = "https://api.nonkyc.io/api/v2/market/getbysymbol/XBT_USDT";
+    static final String NONKYC_SYMBOL = "XBT/USDT";
+    static final String NONKYC_COIN_NAME = "Bitcoin Blake2B";
     static final String COINCODEX_URL = "https://coincodex.com/api/coincodex/get_coin/BTCB21";
     static final String COINCODEX_SLUG = "bitcoin-blake2b";
 
@@ -169,11 +174,12 @@ public enum ExchangeSource {
     public abstract Map<Date, Double> getHistoricalExchangeRates(Currency currency, Date start, Date end);
 
     /**
-     * BTCB2 in dollars out of NonKYC's market, or null unless it is this market and it is trading.
+     * BTCB2 in dollars out of NonKYC's market, or null unless it is this market, for this coin, and
+     * it is trading.
      */
     static Double btcb2Price(NonKYCMarket market) {
-        if(market == null || !NONKYC_SYMBOL.equals(market.symbol) || !Boolean.TRUE.equals(market.isActive)
-                || Boolean.TRUE.equals(market.isPaused)) {
+        if(market == null || !NONKYC_SYMBOL.equals(market.symbol) || !NONKYC_COIN_NAME.equalsIgnoreCase(market.primaryName)
+                || !Boolean.TRUE.equals(market.isActive) || Boolean.TRUE.equals(market.isPaused)) {
             return null;
         }
 
@@ -379,6 +385,7 @@ public enum ExchangeSource {
     @JsonIgnoreProperties(ignoreUnknown = true)
     static class NonKYCMarket {
         public String symbol;
+        public String primaryName;
         public String lastPrice;
         public Boolean isActive;
         public Boolean isPaused;

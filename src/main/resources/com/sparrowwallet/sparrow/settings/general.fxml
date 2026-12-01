@@ -59,7 +59,7 @@
                         </FXCollections>
                     </items>
                 </ComboBox>
-                <HelpLabel helpText="NonKYC prices BTCB2 in US dollars from its BTCB2/USDT market, at nonkyc.io; while it cannot be read, coincodex.com stands in.\nThe list of currencies, and the conversion from dollars into the others, come from api.coingecko.com.\nSources that price BTC on the SHA256d chain are not offered."/>
+                <HelpLabel helpText="NonKYC prices BTCB2 in US dollars from its XBT/USDT market at nonkyc.io (NonKYC lists BTCB2 as XBT); while it cannot be read, coincodex.com stands in.\nThe list of currencies, and the conversion from dollars into the others, come from api.coingecko.com.\nSources that price BTC on the SHA256d chain are not offered."/>
                 <Label fx:id="currenciesLoadWarning" text="Error retrieving currencies">
                     <graphic>
                         <Glyph fontFamily="Font Awesome 5 Free Solid" fontSize="12" icon="EXCLAMATION_TRIANGLE" styleClass="field-warning" />
