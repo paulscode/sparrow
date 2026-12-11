@@ -108,7 +108,8 @@ public class LnurlAuth {
         URL callback = getReturnURL(wallet);
 
         if(log.isInfoEnabled()) {
-            log.info("Sending LNURL-auth response to " + callback);
+            //The service's URL, not the callback: the callback carries the signature and the linking key
+            log.info("Sending LNURL-auth response to " + url);
         }
 
         HttpClientService httpClientService = AppServices.getHttpClientService();
@@ -124,7 +125,7 @@ public class LnurlAuth {
         }
 
         if(log.isDebugEnabled()) {
-            log.debug("Received from " + callback + ": " + result);
+            log.debug("Received from " + url + ": " + result);
         }
 
         Object status = result.get("status");

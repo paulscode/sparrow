@@ -123,7 +123,8 @@ public class Auth47 {
 
     private void send(String json) throws Exception {
         if(log.isInfoEnabled()) {
-            log.info("Sending auth47 response " + json + " to " + callback);
+            //Not the response itself: it carries the signature, which anyone could replay to the callback
+            log.info("Sending auth47 response to " + callback);
         }
 
         HttpClientService httpClientService = AppServices.getHttpClientService();
