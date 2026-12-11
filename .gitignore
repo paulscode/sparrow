@@ -1,3 +1,4 @@
+.vscode
 .idea
 .gradle
 *iml
@@ -10,3 +11,9 @@ build-*.sh
 # Release artifacts, staged locally for signing and publishing. Not committed: they are large,
 # reproducible from the workflow, and published as GitHub release assets instead.
 builds/
+
+# Private working notes for maintainers: handoffs, plans and reviews. Public documentation lives in docs/.
+/internal_docs/
+
+# Compiler output from IDE Java tooling (VS Code, Eclipse).
+/bin/

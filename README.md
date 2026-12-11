@@ -77,6 +77,10 @@ was signed by one of your own wallets open in the app: anyone else who holds tha
 That is how a hardware wallet whose firmware cannot opt in gets split: see
 [Replay protection for a hardware wallet that can't sign the opt-in](docs/split-with-a-hardware-wallet.md).
 
+**It holds mined coins as long as the network does.** Block rewards on this chain can't be spent for
+months rather than 100 blocks. The wallet shows how much is waiting and when each coin unlocks, and
+never offers one early: see [Mined coins and the long maturity rule](docs/coinbase-maturity.md).
+
 **It stores its files separately from upstream Sparrow**, so both can be installed at once. See
 [Configuration](#configuration) below.
 
