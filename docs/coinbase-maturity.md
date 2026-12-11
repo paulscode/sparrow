@@ -23,8 +23,8 @@ after that go back to 100 blocks. This release does not yet know about that date
 after it the wallet will show the 180 day wait until a later release fixes that. It errs by holding a
 coin too long, never by offering one too early.
 
-Testnet4 holds every reward for 3395 blocks, whatever its height. Regtest and signet keep the usual 100
-blocks.
+Testnet4 holds every reward for 3395 blocks, whatever its height. Testnet3, signet and regtest keep the
+usual 100 blocks.
 
 ### Why the wallet follows relay, not consensus
 
@@ -57,5 +57,5 @@ height is the exact figure; the time is a guide.
 
 If a node refuses a transaction with `bad-txns-premature-spend-of-coinbase`, it is holding one of the
 coins to a longer depth than this build expects. That can happen when Knots changes the schedule,
-which it has done twice so far. Check for a newer release of this wallet, and don't try to work around
+which it has done more than once. Check for a newer release of this wallet, and don't try to work around
 it: the node will keep refusing the spend until the coin reaches the depth it wants.

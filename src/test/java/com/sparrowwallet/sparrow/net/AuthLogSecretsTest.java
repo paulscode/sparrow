@@ -16,6 +16,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
+import com.sparrowwallet.sparrow.AppServices;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.lang.reflect.InvocationTargetException;
@@ -24,6 +29,10 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.net.Socket;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,7 +47,7 @@ public class AuthLogSecretsTest {
     private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
     private Level rootLevel;
 
-    //Runs at debug the way --level DEBUG does, raising the root logger, so every logger the request passes through is seen
+    //Runs at debug the way --level DEBUG does, by raising the root logger
     @BeforeEach
     public void captureLogs() {
         appender.start();
@@ -83,6 +92,52 @@ public class AuthLogSecretsTest {
         assertTrue(appender.list.stream().anyMatch(event -> event.getFormattedMessage().startsWith("Sending")), "the send is still logged");
         assertNoSecret("sig=", thrown);
         assertNoSecret("key=", thrown);
+    }
+
+    /**
+     * The two tests above fail at connect, so nothing past that is logged. This one completes a request the way LNURL-auth
+     * sends its callback (requestJson on the app's HTTP client), against a local server that answers, so the request is
+     * built, written and read back with every logger on the way at DEBUG. Jetty's HttpGenerator logs the request line,
+     * query and all, at DEBUG.
+     */
+    @Test
+    public void aCompletedCallbackRequestDoesNotLogItsQuery() throws Exception {
+        String sig = "3045022100sigmarker";
+        String key = "02keymarker";
+        try(ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            CompletableFuture<String> requestLine = CompletableFuture.supplyAsync(() -> answerOnce(server));
+            String callback = "http://127.0.0.1:" + server.getLocalPort() + "/lnurl-auth?tag=login&k1=" + K1 + "&sig=" + sig + "&key=" + key;
+
+            Map<?, ?> result = AppServices.getHttpClientService().requestJson(callback, Map.class, null);
+            assertEquals("OK", result.get("status"));
+            assertTrue(requestLine.get(10, TimeUnit.SECONDS).contains(sig), "the request reached the server with its query");
+        }
+
+        for(ILoggingEvent event : appender.list) {
+            String message = event.getFormattedMessage();
+            assertFalse(message.contains(sig) || message.contains(key), event.getLoggerName() + ": " + message);
+        }
+    }
+
+    private static String answerOnce(ServerSocket server) {
+        try(Socket socket = server.accept()) {
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.ISO_8859_1));
+            String requestLine = reader.readLine();
+            String line;
+            while((line = reader.readLine()) != null && !line.isEmpty()) {
+                //headers
+            }
+
+            byte[] body = "{\"status\":\"OK\"}".getBytes(StandardCharsets.UTF_8);
+            OutputStream out = socket.getOutputStream();
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + body.length
+                    + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            out.write(body);
+            out.flush();
+            return requestLine;
+        } catch(Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private void assertNoSecret(String secret, Throwable thrown) {

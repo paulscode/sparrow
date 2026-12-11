@@ -3196,6 +3196,11 @@ public class ElectrumServer {
     /**
      * Sanity checks a server announced chain tip, returning the reason it is invalid, or null if it is valid.
      * The header must parse, must not be timestamped in the future, and must meet its own claimed proof of work target.
+     *
+     * It must also be the format the announced height calls for, and a v2 header must give that height itself. Without
+     * these the announced height is the server's word alone, and the send decision follows the announced tip wherever it
+     * claims more height than the verified store has reached: a real SHA256d header announced at a height above the fork
+     * would read as a chain that has not activated, and the wallet would sign without the opt-in.
      */
     static String getTipValidationError(BlockHeaderTip tip) {
         return getTipValidationError(tip, System.currentTimeMillis());
@@ -3208,6 +3213,13 @@ public class ElectrumServer {
             }
 
             BlockHeader blockHeader = tip.getBlockHeader();
+            try {
+                HeaderChainState.requireExpectedVersion(blockHeader, tip.height);
+                HeaderChainState.requireValidV2Fields(blockHeader, tip.height);
+            } catch(VerificationException e) {
+                return "Announced block header tip is invalid: " + e.getMessage();
+            }
+
             if(!blockHeader.verifyProofOfWork()) {
                 return "Announced block header at height " + tip.height + " does not meet its claimed proof of work target";
             }

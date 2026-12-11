@@ -52,6 +52,15 @@ public class ElectrumServerTest {
     private static final String BLOCK_800000_HEADER_HEX = "00601d3455bb9fbd966b3ea2dc42d0c22722e4c0c1729fad17210100000000000000000055087fab0c8f3f89f8bcfd4df26c504d81b0a88e04907161838c0c53001af09135edbd64943805175e955e06";
     private static final long BLOCK_800000_TIME_SECS = 1690168629L;
 
+    //The real headers both chains mined at 961640, as in ChainIdentityTest: this chain's 164-byte BLAKE2b one, and the SHA256d chain's
+    private static final String BLAKE2B_961640 =
+            "000000a0657e02138733654183a2c7320d85ca9d743fe139c4bb01000000000000000000c137a8515a0f6b3aaf6049cc7611787c022ad523d51094be"
+                    + "0a0363d0dc0bc7684dca936a4f8d001a5671798c84daeb494dca936a00000000b1ccf00d0300000000000000000000001e0300000000000000000000"
+                    + "000000000000000068ac0e000000000000000000000000000000000000000000000000000000000000000000";
+    private static final String SHA256D_961640 =
+            "00c0cd2f5020e5d6a59cf5acc8ab25e86ded4c3528c5216205ca01000000000000000000317c696ea6df187e55b05be2146a5afffa3d3f7d9c23c8"
+                    + "cec147d52d9f8b3e0ea6a6776a3d35021742202ecb";
+
     @BeforeAll
     public static void setUpAll() {
         //Config.get() caches its instance for the life of the JVM but resolves the file to write on each flush, so a test changing a setting must
@@ -108,6 +117,35 @@ public class ElectrumServerTest {
      * A header below a pinned checkpoint is placed at its height by descent from the pin, so the hash chain up to the pinned hash is the whole proof:
      * no proof of work, difficulty or timestamp check is applied to a range that ends in a hash already known to be on the chain.
      */
+    @Test
+    public void acceptsTheRealBlake2bTipAtItsOwnHeight() {
+        assertNull(ElectrumServer.getTipValidationError(tip(961640, BLAKE2B_961640), System.currentTimeMillis()));
+    }
+
+    /**
+     * A v2 header commits to its height, so a server cannot announce a real one higher than it is. The send decision follows
+     * an announced tip that claims more height than the verified store has, so an unbound height is not only cosmetic.
+     */
+    @Test
+    public void refusesABlake2bTipAnnouncedAtAnotherHeight() {
+        String error = ElectrumServer.getTipValidationError(tip(961641, BLAKE2B_961640), System.currentTimeMillis());
+        assertNotNull(error);
+        assertTrue(error.contains("gives its height as 961640"), error);
+    }
+
+    /**
+     * A real SHA256d header announced above the fork, at its own height or an inflated one. Its proof of work is genuine; only
+     * its format gives it away. Taken as the tip, it would read as a chain that has not activated, and sends would skip the opt-in.
+     */
+    @Test
+    public void refusesAnSha256dTipAboveTheFork() {
+        for(int height : new int[]{961640, 2_000_000}) {
+            String error = ElectrumServer.getTipValidationError(tip(height, SHA256D_961640), System.currentTimeMillis());
+            assertNotNull(error);
+            assertTrue(error.contains("is an SHA256d header"), error);
+        }
+    }
+
     @Test
     public void verifiesHeadersLinkedToTheAnchor() {
         List<BlockHeader> headers = chain(5);

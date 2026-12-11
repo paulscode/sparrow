@@ -15,6 +15,9 @@
     <logger name="org.flywaydb.core.internal.database.base.Schema" level="WARN" />
     <logger name="org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory" level="WARN" />
     <logger name="org.flywaydb.core.internal.license.VersionPrinter" level="WARN" />
+    <!-- Jetty logs each request line at debug (HttpGenerator among others), and an LNURL-auth callback carries the signature
+         and the linking key in its query. Held at INFO so that running with level DEBUG cannot write them out. -->
+    <logger name="org.eclipse.jetty" level="INFO" />
     <logger name="org.eclipse.jetty.util.thread.ReservedThreadExecutor" level="OFF" />
     <logger name="org.eclipse.jetty.util.thread.QueuedThreadPool" level="OFF" />
     <logger name="org.eclipse.jetty.io.ManagedSelector" level="OFF" />
