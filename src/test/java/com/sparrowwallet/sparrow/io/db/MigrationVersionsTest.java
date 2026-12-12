@@ -15,9 +15,10 @@ import java.util.regex.Pattern;
 /**
  * Two migrations may not claim the same version, and this fork is the reason that can happen.
  *
- * <p>Upstream's set ends at V10 and this fork adds V11 for the keystore's unified sighash mark. The numbers
- * are a shared sequence with no coordination between the two projects, so the first upstream release that
- * adds a V11 of its own produces two files claiming it.
+ * <p>Upstream's set ended at V10 and this fork added V11 for the keystore's unified sighash mark. The numbers
+ * are a shared sequence with no coordination between the two projects, so an upstream release that adds a
+ * version of its own can produce two files claiming it. Upstream 2.5.7 did: its V11__TransactionMetadata.sql
+ * ships here as V12__TransactionMetadata.sql. Its next migration will clash with that V12 in turn.
  *
  * <p>Nothing about that is visible in a merge: neither file conflicts, because they have different names.
  * It fails when the wallet database is opened, for every user at once, which is the worst place to find it
@@ -95,7 +96,9 @@ public class MigrationVersionsTest {
                 Map.entry("V8__WalletConfig.sql", "9deec6ff43c67a9aa0dc555d94e6ebf662a234bec0f94320694c694497fcd28b"),
                 Map.entry("V9__WalletTable.sql", "452b921d6780a1e3ad23f086a1b0088c87999e289930815cdc5c9f1d4860b3dd"),
                 Map.entry("V10__SilentPayments.sql", "a5e754ba763a55af07985b097077b6be259ae2f4a77bb42c293e2f03578cbf81"),
-                Map.entry("V11__UnifiedSigHash.sql", "232fa16c9a73c5fe3396ca13a82325790505a3e757a96a7e2d5783e40b89c11b"));
+                Map.entry("V11__UnifiedSigHash.sql", "232fa16c9a73c5fe3396ca13a82325790505a3e757a96a7e2d5783e40b89c11b"),
+                //Upstream's V11__TransactionMetadata.sql, renumbered in the 2.5.7 merge
+                Map.entry("V12__TransactionMetadata.sql", "3bf62647122b1283654a14171e442662a35ea073aeeff8024256827b9c9ef967"));
 
         Path sqlDir = Path.of("src/main/resources/com/sparrowwallet/sparrow/sql");
         List<String> changed = new ArrayList<>();

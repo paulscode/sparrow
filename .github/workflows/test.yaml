@@ -26,11 +26,11 @@ jobs:
           submodules: recursive
 
       # The same JDK the release workflow builds with
-      - name: Set up JDK 25.0.5
+      - name: Set up JDK 25.0.5.1
         uses: actions/setup-java@0f481fcb613427c0f801b606911222b5b6f3083a # v5.5.0
         with:
           distribution: 'temurin'
-          java-version: '25.0.5'
+          java-version: '25.0.5+100000002.0.LTS'
 
       # No display is set up on purpose: the tests run without a JavaFX toolkit, and anything needing one or a live
       # server is a harness with a main method rather than a test

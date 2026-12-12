@@ -95,7 +95,7 @@ or for those without SSH credentials:
 `git clone --recursive https://github.com/paulscode/sparrow.git`
 
 In order to build, Sparrow requires Java 25 or higher to be installed. 
-The release binaries are built with [Eclipse Temurin 25.0.5+8](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5%2B8).
+The release binaries are built with [Eclipse Temurin 25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2).
 If you are using [SDKMAN](https://sdkman.io/), you can use `sdk env install` to ensure you have the correct version.
 
 Other packages may also be necessary to build depending on the platform. On Debian/Ubuntu systems:
@@ -120,8 +120,9 @@ Upstream's release binaries are reproducible from v1.5.0 onwards (pre codesignin
 [instructions on reproducing the binaries](docs/reproducible.md) apply to this fork with these substitutions:
 
 - Clone `https://github.com/paulscode/sparrow.git` and check out a tag of the form `v2.5.6-blake2b.7`.
-- The JDK: Eclipse Temurin 25.0.2+10 for 2.5.4-blake2b.1 to 2.5.6-blake2b.6, and 25.0.5+8 from 2.5.6-blake2b.7. The doc's
-  "v2.5.6 and later" means upstream's 2.5.6, which this fork's 2.5.6-blake2b.1 to .6 predate.
+- The JDK: Eclipse Temurin 25.0.2+10 for 2.5.4-blake2b.1 to 2.5.6-blake2b.6, 25.0.5+8 for 2.5.6-blake2b.7 to .11, and
+  25.0.5.1+2 from 2.5.7-blake2b.1. The doc's "v2.5.6 and later" means upstream's 2.5.6, which this fork's
+  2.5.6-blake2b.1 to .6 predate.
 - The built image is `build/jpackage/Sparrow BLAKE2b`, not `build/jpackage/Sparrow`.
 
 This fork's binaries are built by GitHub Actions from the tag, and reproducibility has not been verified independently.
@@ -131,16 +132,17 @@ This fork's binaries are built by GitHub Actions from the tag, and reproducibili
 Upstream changes are merged in as they are released. Two things about this fork are easy to undo by
 accident while doing that, and both fail somewhere other than the merge.
 
-**Database migrations are a shared sequence with no coordination.** Upstream's set ends at `V10`;
-this fork adds `V11__UnifiedSigHash.sql` for the keystore's unified sighash mark. The first upstream
-release that adds a `V11` of its own gives two files claiming version 11. Nothing conflicts, because
-the filenames differ, and Flyway then refuses to resolve them: every wallet fails to open with
+**Database migrations are a shared sequence with no coordination.** Upstream's set ended at `V10`,
+and this fork added `V11__UnifiedSigHash.sql` for the keystore's unified sighash mark. When an upstream
+release adds a version this fork already uses, two files claim it. Nothing conflicts, because the
+filenames differ, and Flyway then refuses to resolve them: every wallet fails to open with
 "Failed to open wallet file".
 
 When that happens, **renumber upstream's incoming migration, not this fork's**. `V11` shipped in
 2.5.5-blake2b.2 and is recorded as version 11 in the history of every wallet created since. Upstream's
 new file has been applied by nobody using this fork, so moving it to the next free version costs
-nothing.
+nothing. Upstream 2.5.7 was the first to do it: its `V11__TransactionMetadata.sql` is `V12` here, so
+upstream's next migration will clash with that `V12` in turn.
 
 **A migration that has already run is frozen, comments included.** Flyway checksums each file and
 validates it on every open, so changing one byte of an applied migration fails every existing wallet,
@@ -194,7 +196,7 @@ Usage: sparrowblake2b [options]
       Possible Values: [ERROR, WARN, INFO, DEBUG, TRACE]
     --network, -n
       Network to use
-      Possible Values: [mainnet, testnet, regtest, signet, testnet4]
+      Possible Values: [mainnet, testnet, regtest, signet, testnet4, testnet5]
     --terminal, -t
       Terminal mode
       Default: false
@@ -205,7 +207,7 @@ Usage: sparrowblake2b [options]
 
 Note that testnet currently refers to testnet3.
 
-As a fallback, the network (mainnet, testnet, testnet4, regtest or signet) can also be set using an environment variable `SPARROW_NETWORK`. For example:
+As a fallback, the network (mainnet, testnet, testnet4, testnet5, regtest or signet) can also be set using an environment variable `SPARROW_NETWORK`. For example:
 
 `export SPARROW_NETWORK=testnet`
 
@@ -226,7 +228,7 @@ would mean sharing wallets across two different chains, and the header store is 
 times a fixed record width that differs between the two builds, so whichever application started
 last would discard and re-download the other's. Both can be installed and run at once.
 
-Testnet3, testnet4, regtest and signet configurations (along with their wallets) are stored in subfolders to allow easy switching between networks.
+Testnet3, testnet4, testnet5, regtest and signet configurations (along with their wallets) are stored in subfolders to allow easy switching between networks.
 
 On macOS and Linux, the [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir-spec/latest/) is also supported. 
 This is opt in: for each category below, if the corresponding directory already exists, it is used, otherwise the home folder above continues to be used. Categories are resolved independently, so files can be moved across one at a time.

@@ -13,9 +13,12 @@ import com.sparrowwallet.drongo.uri.BitcoinURI;
 import com.sparrowwallet.drongo.wallet.Wallet;
 import com.sparrowwallet.drongo.wallet.WalletNode;
 import com.sparrowwallet.sparrow.AppServices;
+import com.sparrowwallet.sparrow.UnitFormat;
+import com.sparrowwallet.sparrow.io.Config;
 import com.sparrowwallet.sparrow.net.HttpClientService;
 import com.sparrowwallet.sparrow.net.Protocol;
 import com.sparrowwallet.tern.http.client.HttpResponseException;
+import com.sparrowwallet.tern.http.client.HttpUsage;
 import javafx.concurrent.Service;
 import javafx.concurrent.Task;
 import org.slf4j.Logger;
@@ -29,6 +32,8 @@ import java.util.*;
 
 public class Payjoin {
     private static final Logger log = LoggerFactory.getLogger(Payjoin.class);
+    //The PSBT is sent only to the payjoin url given in the payment request, which was checked to be https or onion
+    private static final HttpUsage HTTP_USAGE = new HttpUsage("Payjoin", false);
 
     private final BitcoinURI payjoinURI;
     private final Wallet wallet;
@@ -92,7 +97,7 @@ public class Payjoin {
                 throw new PayjoinReceiverException("Configure a Tor proxy to get a payjoin transaction from " + finalUri.getHost() + ".");
             }
 
-            String response = httpClientService.postString(finalUri.toString(), null, "text/plain", base64Psbt);
+            String response = httpClientService.postString(HTTP_USAGE, finalUri.toString(), null, "text/plain", base64Psbt);
             PSBT proposalPsbt = PSBT.fromString(response.trim());
             checkProposal(psbt, proposalPsbt, changeOutputIndex, maxAdditionalFeeContribution, minFeeRate, allowOutputSubstitution);
 
@@ -307,7 +312,9 @@ public class Payjoin {
         // Once signed, the fee rate of the payjoin transaction must not be less than the minfeerate we requested
         double proposalFeeRate = getProposalFeeRate(original, proposal);
         if(proposalFeeRate < minFeeRate) {
-            throw new PayjoinReceiverException("The fee rate of the payjoin transaction of " + String.format("%.2f", proposalFeeRate) + " sats/vB is less than the requested minimum of " + String.format("%.2f", minFeeRate) + " sats/vB");
+            UnitFormat format = Config.get().getUnitFormat() == null ? UnitFormat.DOT : Config.get().getUnitFormat();
+            throw new PayjoinReceiverException("The fee rate of the payjoin transaction of " + format.formatDecimalValue(proposalFeeRate, 2) + " sats/vB is less than the requested minimum of "
+                    + format.formatDecimalValue(minFeeRate, 2) + " sats/vB");
         }
 
         //Add global pubkey map for signing

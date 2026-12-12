@@ -308,6 +308,7 @@ public class HeadersController extends TransactionFormController implements Init
         tx.setLocktime(locktime);
         if(headersForm.getPsbt() != null) {
             headersForm.getPsbt().setFallbackLocktime(locktime);
+            tx.setLocktime(headersForm.getPsbt().getTransaction().getLocktime());
         }
     }
 
@@ -337,14 +338,15 @@ public class HeadersController extends TransactionFormController implements Init
             if(new_toggle == null) {
                 old_toggle.setSelected(true);
             } else {
+                //The first selection shows the locktime the transaction already has, so neither it nor a PSBT's fallback locktime is written until the selection changes
                 String selection = locktimeToggleGroup.getSelectedToggle().getUserData().toString();
                 if(selection.equals("none")) {
                     locktimeFieldset.getChildren().remove(locktimeDateField);
                     locktimeFieldset.getChildren().remove(locktimeBlockField);
                     locktimeFieldset.getChildren().remove(locktimeNoneField);
                     locktimeFieldset.getChildren().add(locktimeNoneField);
-                    setTransactionLocktime(tx, 0);
                     if(old_toggle != null) {
+                        setTransactionLocktime(tx, 0);
                         EventManager.get().post(new TransactionChangedEvent(tx));
                     }
                 } else if(selection.equals("block")) {
@@ -356,8 +358,8 @@ public class HeadersController extends TransactionFormController implements Init
                     if(block != null) {
                         locktimeCurrentHeight.setVisible(headersForm.isEditable() && AppServices.getCurrentBlockHeight() != null && block < AppServices.getCurrentBlockHeight());
                         futureBlockWarning.setVisible(AppServices.getCurrentBlockHeight() != null && block > AppServices.getCurrentBlockHeight());
-                        setTransactionLocktime(tx, block);
                         if(old_toggle != null) {
+                            setTransactionLocktime(tx, block);
                             EventManager.get().post(new TransactionChangedEvent(tx));
                         }
                     }
@@ -370,8 +372,8 @@ public class HeadersController extends TransactionFormController implements Init
                     if(date != null) {
                         locktimeDate.setDateTimeValue(date);
                         futureDateWarning.setVisible(date.isAfter(LocalDateTime.now()));
-                        setTransactionLocktime(tx, date.atZone(ZoneId.systemDefault()).toEpochSecond());
                         if(old_toggle != null) {
+                            setTransactionLocktime(tx, date.atZone(ZoneId.systemDefault()).toEpochSecond());
                             EventManager.get().post(new TransactionChangedEvent(tx));
                         }
                     }
@@ -526,6 +528,8 @@ public class HeadersController extends TransactionFormController implements Init
         blockStatus.accessibleTextProperty().bind(Bindings.concat("Transaction status: ", blockStatus.textProperty()));
         //A read-only text field rather than text, as VoiceOver keeps reading the first value it saw of text that later changes
         blockStatus.setAccessibleRole(AccessibleRole.TEXT_FIELD);
+        //A Tab stop, as confirmations are not announced as they arrive and the status is otherwise reached only once, on broadcast
+        blockStatus.setFocusTraversable(true);
 
         broadcastButton.managedProperty().bind(broadcastButton.visibleProperty());
         showTransactionButton.managedProperty().bind(showTransactionButton.visibleProperty());
@@ -572,13 +576,24 @@ public class HeadersController extends TransactionFormController implements Init
 
             boolean taprootInput = psbt.getPsbtInputs().stream().anyMatch(PSBTInput::isTaproot);
             SigHash requiredSigHash = taprootInput ? SigHash.DEFAULT : SigHash.ALL;
-            SigHash psbtSigHash = silentPaymentOutput ? requiredSigHash : psbt.getPsbtInputs().stream().map(PSBTInput::getSigHash).filter(Objects::nonNull).findFirst().orElse(requiredSigHash);
+            SigHash declaredSigHash = psbt.getPsbtInputs().stream().map(PSBTInput::getSigHash).filter(Objects::nonNull).findFirst().orElse(requiredSigHash);
+            //Silent payments fix the base type only. The opt-in commits to every input and output as ALL does, so an
+            //opted-in PSBT keeps it here; offering plain ALL instead would read as unprotected and could sign as such.
+            SigHash psbtSigHash = silentPaymentOutput ? recommendedSigHashFor(requiredSigHash, declaredSigHash) : declaredSigHash;
             List<SigHash> signingTypes = unifiedItemsFor(taprootInput ? SigHash.TAPROOT_SIGNING_TYPES : SigHash.LEGACY_SIGNING_TYPES, psbtSigHash);
             SigHash recommendedSigHash = recommendedSigHashFor(requiredSigHash, psbtSigHash);
-            sigHash.setItems(FXCollections.observableList(silentPaymentOutput ? List.of(requiredSigHash) : signingTypes));
+            sigHash.setItems(FXCollections.observableList(silentPaymentOutput ? List.of(psbtSigHash) : signingTypes));
             //Set before the listener below is attached, so a PSBT that already asks for NONE does not
             //raise the confirmation dialog while the view is still initialising. Keep that order.
             sigHash.setValue(psbtSigHash);
+            //Silent payments require every input to sign with SIGHASH_ALL, so the only value offered replaces any other the PSBT requests
+            if(silentPaymentOutput && headersForm.isEditable()) {
+                for(PSBTInput psbtInput : psbt.getPsbtInputs()) {
+                    if(psbtInput.getSigHash() != null) {
+                        psbtInput.setSigHash(silentPaymentSigHashFor(psbtInput.getSigHash(), requiredSigHash, psbtInput.isTaproot()));
+                    }
+                }
+            }
             sigHash.setConverter(new StringConverter<>() {
                 @Override
                 public String toString(SigHash sigHash) {
@@ -660,7 +675,8 @@ public class HeadersController extends TransactionFormController implements Init
 
     private void updateSize() {
         size.setText(headersForm.getTransaction().getSize() + " B");
-        virtualSize.setText(String.format("%.2f", getVirtualSize()) + " vB");
+        UnitFormat format = Config.get().getUnitFormat() == null ? UnitFormat.DOT : Config.get().getUnitFormat();
+        virtualSize.setText(format.formatDecimalValue(getVirtualSize(), 2) + " vB");
     }
 
     /**
@@ -723,7 +739,8 @@ public class HeadersController extends TransactionFormController implements Init
     private void updateFee(Long feeAmt) {
         fee.setValue(feeAmt);
         double feeRateAmt = feeAmt.doubleValue() / getVirtualSize();
-        feeRate.setText(String.format("%.2f", feeRateAmt) + " sats/vB" + (headersForm.isTransactionFinalized() ? "" : " (non-final)"));
+        UnitFormat format = Config.get().getUnitFormat() == null ? UnitFormat.DOT : Config.get().getUnitFormat();
+        feeRate.setText(format.formatDecimalValue(feeRateAmt, 2) + " sats/vB" + (headersForm.isTransactionFinalized() ? "" : " (non-final)"));
     }
 
     private WalletTransaction getWalletTransaction(Map<Sha256Hash, BlockTransaction> inputTransactions) {
@@ -898,7 +915,9 @@ public class HeadersController extends TransactionFormController implements Init
     private void updateEditable(boolean editable) {
         version.setDisable(!editable);
 
-        boolean locktimeEnabled = editable && headersForm.getTransaction().isLocktimeSequenceEnabled();
+        boolean requiredLocktime = headersForm.getPsbt() != null
+                && headersForm.getPsbt().getPsbtInputs().stream().anyMatch(psbtInput -> psbtInput.getRequiredTimeLocktime() != null || psbtInput.getRequiredHeightLocktime() != null);
+        boolean locktimeEnabled = editable && headersForm.getTransaction().isLocktimeSequenceEnabled() && !requiredLocktime;
         locktimeNoneType.setDisable(!locktimeEnabled);
         locktimeBlockType.setDisable(!locktimeEnabled);
         locktimeDateType.setDisable(!locktimeEnabled);
@@ -1040,11 +1059,18 @@ public class HeadersController extends TransactionFormController implements Init
             }
         });
         transactionVerificationService.setOnFailed(workerStateEvent -> {
-            log.debug("Could not reach the server to verify transaction " + blockTransaction.getHashAsString(), workerStateEvent.getSource().getException());
+            log.debug("Could not verify transaction " + blockTransaction.getHashAsString(), workerStateEvent.getSource().getException());
             //Only the request still outstanding releases the pair: one a reconnect has already replaced is asking about the same pair, so the pair
             //cannot tell them apart, and letting the older failure release it would put a third request behind the one in flight
             if(verificationService == transactionVerificationService) {
-                verificationRequestedPair = null;
+                //A server still connected has not substantiated the height it reported, whatever the reason, and is not asked again until a reconnect
+                if(AppServices.isConnected() && ElectrumServer.isVerifyingTransactions() && headersForm.getTransaction().getTxId().equals(blockTransaction.getHash())) {
+                    verificationUnprovenPair = pair;
+                    BlockTransaction shown = headersForm.getBlockTransaction() == null ? blockTransaction : headersForm.getBlockTransaction();
+                    updateBlockchainForm(shown, AppServices.getCurrentBlockHeight());
+                } else {
+                    verificationRequestedPair = null;
+                }
             }
         });
         transactionVerificationService.start();
@@ -1102,6 +1128,21 @@ public class HeadersController extends TransactionFormController implements Init
      */
     static SigHash recommendedSigHashFor(SigHash requiredSigHash, SigHash psbtSigHash) {
         return psbtSigHash.isUnified() ? requiredSigHash.withUnified() : requiredSigHash;
+    }
+
+    /**
+     * The type an input of a PSBT paying a silent payment address signs with: ALL, or DEFAULT for taproot, in place of
+     * any other base type, keeping the input's opt-in. Upstream replaces any type that is not exactly ALL or DEFAULT,
+     * which would turn UNIFIED_ALL into ALL and drop the replay protection of every opted-in silent payment send.
+     */
+    static SigHash silentPaymentSigHashFor(SigHash inputSigHash, SigHash requiredSigHash, boolean taprootInput) {
+        SigHash base = inputSigHash.withoutUnified();
+        if(base == SigHash.ALL || base == SigHash.DEFAULT) {
+            return inputSigHash;
+        }
+
+        SigHash required = (requiredSigHash == SigHash.DEFAULT && !taprootInput ? SigHash.ALL : requiredSigHash);
+        return inputSigHash.isUnified() ? required.withUnified() : required;
     }
 
     /**
@@ -1550,7 +1591,8 @@ public class HeadersController extends TransactionFormController implements Init
         List<Device> signingDevices = AppServices.getDevices().stream().filter(device -> fingerprints.contains(device.getFingerprint())).collect(Collectors.toList());
         if(signingDevices.isEmpty() &&
                 (headersForm.getSigningWallet().getKeystores().stream().noneMatch(keystore -> keystore.getSource().equals(KeystoreSource.HW_USB) || keystore.getSource().equals(KeystoreSource.SW_WATCH) || keystore.getWalletModel().isCard()) ||
-                        (headersForm.getSigningWallet().getKeystores().stream().anyMatch(keystore -> keystore.getSource().equals(KeystoreSource.SW_SEED)) && headersForm.getSigningWallet().getKeystores().stream().anyMatch(keystore -> keystore.getSource().equals(KeystoreSource.SW_WATCH))))) {
+                        (headersForm.getSigningWallet().getKeystores().stream().anyMatch(keystore -> keystore.getSource().equals(KeystoreSource.SW_SEED)) && headersForm.getSigningWallet().getKeystores().stream().anyMatch(keystore -> keystore.getSource().equals(KeystoreSource.SW_WATCH))
+                                && headersForm.getSigningWallet().getKeystores().stream().noneMatch(keystore -> keystore.getWalletModel().isCard())))) {
             return;
         }
 
@@ -1571,7 +1613,7 @@ public class HeadersController extends TransactionFormController implements Init
             try {
                 PSBT combinedPsbt = headersForm.getPsbt().verifyCombinedSignatures(signedPsbt);
                 //A device can resolve a silent payment output script, which is only valid if the metadata provided with it proves the claimed address
-                verifySilentPaymentScripts(headersForm.getSigningWallet(), combinedPsbt);
+                AppServices.verifySilentPaymentScripts(headersForm.getSigningWallet(), combinedPsbt);
                 headersForm.getPsbt().combine(signedPsbt);
                 EventManager.get().post(new PSBTCombinedEvent(headersForm.getPsbt()));
             } catch(PSBTSignatureException e) {
@@ -1584,19 +1626,13 @@ public class HeadersController extends TransactionFormController implements Init
 
     private boolean verifyPSBT(Wallet signingWallet, PSBT psbt) {
         try {
-            verifySilentPaymentScripts(signingWallet, psbt);
+            AppServices.verifySilentPaymentScripts(signingWallet, psbt);
         } catch(InvalidSilentPaymentException e) {
             showErrorDialog("Unverified Silent Payment Outputs", e.getMessage());
             return false;
         }
 
         return true;
-    }
-
-    private void verifySilentPaymentScripts(Wallet signingWallet, PSBT psbt) throws InvalidSilentPaymentException {
-        if(signingWallet != null) {
-            signingWallet.verifySilentPaymentScripts(psbt);
-        }
     }
 
     private void updateSignedKeystores(Wallet signingWallet) {
@@ -1839,8 +1875,9 @@ public class HeadersController extends TransactionFormController implements Init
         if(fee.getValue() > 0) {
             double feeRateAmt = fee.getValue() / getVirtualSize();
             if(feeRateAmt > AppServices.getLongFeeRatesRange().getLast() || (AppServices.getTargetBlockFeeRates() != null && feeRateAmt > AppServices.getDefaultFeeRate() * FEE_MULTIPLE_LIMIT)) {
+                UnitFormat format = Config.get().getUnitFormat() == null ? UnitFormat.DOT : Config.get().getUnitFormat();
                 Optional<ButtonType> optType = AppServices.showWarningDialog("Very high fee rate!",
-                        "This transaction pays a very high fee rate of " + String.format("%.0f", feeRateAmt) + " sats/vB.\n\nBroadcast this transaction?", ButtonType.YES, ButtonType.NO);
+                        "This transaction pays a very high fee rate of " + format.formatDecimalValue(feeRateAmt, 0) + " sats/vB.\n\nBroadcast this transaction?", ButtonType.YES, ButtonType.NO);
                 if(optType.isPresent() && optType.get() == ButtonType.NO) {
                     broadcastButton.setDisable(false);
                     broadcastButton.requestFocus();
@@ -2219,6 +2256,10 @@ public class HeadersController extends TransactionFormController implements Init
     public void unitFormatChanged(UnitFormatChangedEvent event) {
         transactionDiagram.update(transactionDiagram.getWalletTransaction());
         fee.refresh(event.getUnitFormat(), event.getBitcoinUnit());
+        updateSize();
+        if(fee.getValue() >= 0) {
+            updateFee(fee.getValue());
+        }
     }
 
     @Subscribe
@@ -2522,9 +2563,18 @@ public class HeadersController extends TransactionFormController implements Init
     @Subscribe
     public void connection(ConnectionEvent event) {
         broadcastProgressBar.setDisable(false);
-        if(headersForm.getBlockTransaction() != null) {
+        boolean serverReported = headersForm.getTransactionData().isServerReported(AppServices.get().getOpenWallets().keySet());
+        if(headersForm.getBlockTransaction() != null && !serverReported) {
             updateBlockchainForm(headersForm.getBlockTransaction(), event.getBlockHeight());
-        } else if(signaturesForm.isVisible() || signingWalletForm.isVisible()) {
+        } else if(headersForm.getPsbt() == null) {
+            //What an earlier server reported is fetched again from this one, so nothing is shown until it answers
+            verificationRequestedPair = null;
+            verificationUnprovenPair = null;
+            verificationService = null;
+            blockchainForm.setVisible(false);
+        }
+
+        if(signaturesForm.isVisible() || signingWalletForm.isVisible()) {
             //The chain-only coins lookup needs a server, so a label drawn offline is drawn again once there is one
             refreshOptInStatus();
         }

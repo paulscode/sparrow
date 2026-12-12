@@ -40,15 +40,15 @@ public class SparrowWallet {
     /** What the user sees: window titles, the About dialog, the macOS application menu, tray and notifications. */
     public static final String APP_DISPLAY_NAME = "Sparrow (BLAKE2b)";
 
-    public static final String APP_VERSION = "2.5.6";
+    public static final String APP_VERSION = "2.5.7";
     /**
      * Which build of this fork it is, shown in About and by --version.
      *
      * <p>Counted from 1 again at each upstream version, so this is the first build of this fork on
-     * upstream 2.5.6. Reported by About and by --version, which is the only way to ask a user which
+     * upstream 2.5.7. Reported by About and by --version, which is the only way to ask a user which
      * build they are on: every release before 2.5.5-blake2b.4 called itself plain 2.5.5.
      */
-    public static final String APP_VERSION_SUFFIX = "-blake2b.11";
+    public static final String APP_VERSION_SUFFIX = "-blake2b.1";
     public static final String APP_HOME_PROPERTY = ApplicationDir.getHomeProperty(APP_NAME);
     public static final String NETWORK_ENV_PROPERTY = "SPARROW_NETWORK";
     public static final String JPACKAGE_APP_PATH = "jpackage.app-path";
@@ -131,6 +131,11 @@ public class SparrowWallet {
         File testnet4Flag = new File(Storage.getConfigHome(), "network-" + Network.TESTNET4.getName());
         if(testnet4Flag.exists()) {
             Network.set(Network.TESTNET4);
+        }
+
+        File testnet5Flag = new File(Storage.getConfigHome(), "network-" + Network.TESTNET5.getName());
+        if(testnet5Flag.exists()) {
+            Network.set(Network.TESTNET5);
         }
 
         File signetFlag = new File(Storage.getConfigHome(), "network-" + Network.SIGNET.getName());
