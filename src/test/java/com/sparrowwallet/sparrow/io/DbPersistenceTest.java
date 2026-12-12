@@ -136,11 +136,16 @@ public class DbPersistenceTest {
 
     @Test
     public void walletNamePunctuation() throws Exception {
-        for(String walletName : List.of("a;b", "Savings;", "Savings;ıd=1", "Savings;a\\b=1")) {
+        List<String> walletNames = new java.util.ArrayList<>(List.of("a;b", "Savings;", "Savings;ıd=1"));
+        //On Windows a backslash separates directories, so there this name is a wallet in a folder rather than a name to refuse
+        if(File.separatorChar != '\\') {
+            walletNames.add("Savings;a\\b=1");
+        }
+        for(String walletName : walletNames) {
             Assertions.assertThrows(StorageException.class, () -> createUnencryptedWallet(walletName), walletName);
         }
         try(Stream<Path> paths = Files.list(tempDir)) {
-            Assertions.assertEquals(0, paths.count());
+            Assertions.assertEquals(List.of(), paths.map(path -> path.getFileName().toString()).toList());
         }
 
         Storage storage = createUnencryptedWallet("Savings (old), #2 & co.");
