@@ -47,6 +47,16 @@ public final class UpstreamWallets {
         return isUpstreamFile(file, upstreamHomes(), ownWalletsDir().toPath());
     }
 
+    /** Whether the file is in this build's wallets folder, its own or a configured one, rather than in one of upstream's or anywhere else. */
+    public static boolean isInOwnWalletsFolder(File file) {
+        if(isUpstreamFile(file)) {
+            return false;
+        }
+
+        Path path = resolve(file.toPath());
+        return path.startsWith(resolve(ownWalletsDir().toPath())) || path.startsWith(resolve(Storage.getWalletsDir().toPath()));
+    }
+
     /**
      * This build's own wallets folder under its home, not a configured one. Earlier builds offered to make upstream's
      * folder the configured one, and a wallet there is upstream's whatever this build was told.
@@ -74,10 +84,17 @@ public final class UpstreamWallets {
      * wallets by different paths.
      */
     public static File offerCopy(File file) {
+        return offerCopy(file, file.getName() + " is in upstream Sparrow's folder.\n\nOpening it here would change it in ways upstream Sparrow may not be able to read, "
+                + "and fill it with the BLAKE2b chain's transactions.");
+    }
+
+    /**
+     * As above, for a file recognised by the reason given rather than by its folder: one kept elsewhere whose database history says upstream wrote it.
+     */
+    public static File offerCopy(File file, String reason) {
         ButtonType copy = new ButtonType("Copy and Open", ButtonBar.ButtonData.OK_DONE);
         Optional<ButtonType> optType = AppServices.showWarningDialog("Wallet from upstream Sparrow",
-                file.getName() + " is in upstream Sparrow's folder.\n\nOpening it here would change it in ways upstream Sparrow may not be able to read, "
-                        + "and fill it with the BLAKE2b chain's transactions. Sparrow (BLAKE2b) can open a copy instead, in its own wallets folder, "
+                reason + " Sparrow (BLAKE2b) can open a copy instead, in its own wallets folder, "
                         + "and leave the original as it is.\n\nClose the wallet in upstream Sparrow first, so the copy is complete.", ButtonType.CANCEL, copy);
         if(optType.isEmpty() || optType.get() != copy) {
             //Otherwise a wallet reopened at startup would ask again every time, with nothing else open to replace it in the list
@@ -101,6 +118,15 @@ public final class UpstreamWallets {
             log.error("Error copying " + file.getAbsolutePath(), e);
             AppServices.showErrorDialog("Could not copy the wallet", e.getMessage());
             return null;
+        }
+    }
+
+    /** Removes a copy made by offerCopy that turned out not to be openable, so it is not left in the wallets folder. */
+    public static void deleteCopy(File copy) {
+        try {
+            Files.deleteIfExists(copy.toPath());
+        } catch(IOException e) {
+            log.warn("Could not remove the copy at " + copy.getAbsolutePath(), e);
         }
     }
 

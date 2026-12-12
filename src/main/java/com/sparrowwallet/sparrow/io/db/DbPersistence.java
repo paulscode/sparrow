@@ -19,6 +19,7 @@ import com.zaxxer.hikari.pool.HikariPool;
 import org.apache.commons.lang3.concurrent.BasicThreadFactory;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
+import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.exception.FlywayValidateException;
 import org.h2.api.JavaObjectSerializer;
 import org.h2.mvstore.Cursor;
@@ -82,6 +83,8 @@ public class DbPersistence implements Persistence {
     private static final String H2_USER = "sa";
     private static final String H2_PASSWORD = "";
     public static final String MIGRATION_RESOURCES_DIR = "com/sparrowwallet/sparrow/sql/";
+    //The description Flyway gives V11__UnifiedSigHash.sql, this build's own version 11
+    static final String UNIFIED_SIGHASH_MIGRATION = "UnifiedSigHash";
     private static final Pattern JDBC_URL_INJECTION_PATTERN = Pattern.compile(";");
     private static final String H2_META_TABLE_MAP = "table.0";
     private static final Typed[] H2_META_TABLE_COLUMNS = {TypeInfo.TYPE_INTEGER, TypeInfo.TYPE_INTEGER, TypeInfo.TYPE_INTEGER, TypeInfo.TYPE_VARCHAR};
@@ -150,6 +153,7 @@ public class DbPersistence implements Persistence {
 
         try {
             validateFile(storage, encryptionKey);
+            checkNotUpstreamFile(storage, encryptionKey);
             migrate(storage, MASTER_SCHEMA, encryptionKey);
 
             Jdbi jdbi = getJdbi(storage, getFilePassword(encryptionKey));
@@ -642,6 +646,64 @@ public class DbPersistence implements Persistence {
         } finally {
             IOUtils.deleteDirectory(migrationDir);
         }
+    }
+
+    /**
+     * Refuses, before anything in it is changed, a wallet file whose migration history says upstream Sparrow wrote it: one from upstream 2.5.7 or
+     * later, which cannot be opened here, and one from upstream 2.5.6 or earlier kept outside this build's wallets folder, which opened in place would
+     * be given this build's version 11 and refused by upstream from then on. Upstream's own folders are caught earlier, by UpstreamWallets.
+     */
+    private void checkNotUpstreamFile(Storage storage, ECKey encryptionKey) throws StorageException {
+        Map<String, String> applied = new LinkedHashMap<>();
+        File migrationDir = getMigrationDir();
+        try {
+            Flyway flyway = getFlyway(storage, MASTER_SCHEMA, getFilePassword(encryptionKey), migrationDir);
+            for(MigrationInfo migrationInfo : flyway.info().applied()) {
+                if(migrationInfo.getVersion() != null) {
+                    applied.put(migrationInfo.getVersion().getVersion(), migrationInfo.getDescription());
+                }
+            }
+        } catch(FlywayException e) {
+            //Left to the migration itself, which reports what it cannot read
+            log.debug("Could not read the migration history", e);
+            return;
+        } finally {
+            IOUtils.deleteDirectory(migrationDir);
+        }
+
+        //An import copy is a temporary file outside the wallets folder that may be migrated, as the original is untouched; a newer file still cannot be
+        boolean mayMigrate = storage.isImportCopy() || UpstreamWallets.isInOwnWalletsFolder(storage.getWalletFile());
+        UpstreamWalletFileException.Kind kind = getUpstreamKind(applied, mayMigrate);
+        if(kind == UpstreamWalletFileException.Kind.NEWER) {
+            throw new UpstreamWalletFileException(kind, storage.getWalletFile().getName() + " was written by upstream Sparrow 2.5.7 or later, "
+                    + "which records a change to the wallet database under the same number as one of this build's own. Sparrow (BLAKE2b) cannot open it.\n\n"
+                    + "Set the wallet up here from its seed or keystores instead.");
+        } else if(kind == UpstreamWalletFileException.Kind.OLDER) {
+            throw new UpstreamWalletFileException(kind, storage.getWalletFile().getName() + " was last opened by upstream Sparrow 2.5.6 or earlier. "
+                    + "Opening it here would change it so that upstream Sparrow 2.5.7 and later cannot open it.");
+        }
+    }
+
+    /**
+     * What the applied migrations say about who wrote the file, or null where it is this build's or new. This build's version 11 is UnifiedSigHash;
+     * any other version 11 is upstream's. A file with no version 11 has not been opened by this build since 2.5.5-blake2b.2, which only upstream's
+     * files and this build's oldest ones can say, and a file of this build's would be in its wallets folder.
+     */
+    static UpstreamWalletFileException.Kind getUpstreamKind(Map<String, String> appliedDescriptionsByVersion, boolean mayMigrate) {
+        if(appliedDescriptionsByVersion.isEmpty()) {
+            return null;
+        }
+
+        String version11 = appliedDescriptionsByVersion.get("11");
+        if(version11 != null && !version11.equals(UNIFIED_SIGHASH_MIGRATION)) {
+            return UpstreamWalletFileException.Kind.NEWER;
+        }
+
+        if(version11 == null && !mayMigrate) {
+            return UpstreamWalletFileException.Kind.OLDER;
+        }
+
+        return null;
     }
 
     //Checks every schema in the file at once, before any is migrated and again once all have been, since the cost of a query here grows with the whole file

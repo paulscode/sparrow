@@ -1281,17 +1281,38 @@ public class AppController implements Initializable {
     }
 
     public void openWalletFile(File file, boolean forceSameWindow) {
+        boolean copied = false;
         if(UpstreamWallets.isUpstreamFile(file)) {
             file = UpstreamWallets.offerCopy(file);
             if(file == null) {
                 return;
             }
+            copied = true;
         }
 
-        loadWalletFile(file, forceSameWindow);
+        loadWalletFile(file, forceSameWindow, copied);
     }
 
-    private void loadWalletFile(File file, boolean forceSameWindow) {
+    /**
+     * A wallet file the database history shows upstream wrote, found before anything in it changed. One from upstream 2.5.6 or earlier kept outside
+     * upstream's folders is offered as a copy, as one in them is; one from upstream 2.5.7 or later cannot be opened, and a copy just made of it is
+     * removed rather than left in the wallets folder.
+     */
+    private void openUpstreamWalletFile(File file, UpstreamWalletFileException exception, boolean forceSameWindow, boolean copied) {
+        if(exception.getKind() == UpstreamWalletFileException.Kind.OLDER && !copied) {
+            File copy = UpstreamWallets.offerCopy(file, exception.getMessage());
+            if(copy != null) {
+                loadWalletFile(copy, forceSameWindow, true);
+            }
+        } else {
+            if(copied) {
+                UpstreamWallets.deleteCopy(file);
+            }
+            showErrorDialog("Error Opening Wallet", exception.getMessage());
+        }
+    }
+
+    private void loadWalletFile(File file, boolean forceSameWindow, boolean copied) {
         try {
             Storage storage = new Storage(file);
             if(!storage.isEncrypted()) {
@@ -1303,7 +1324,9 @@ public class AppController implements Initializable {
                 });
                 loadWalletService.setOnFailed(workerStateEvent -> {
                     Throwable exception = workerStateEvent.getSource().getException();
-                    if(exception instanceof StorageException) {
+                    if(exception instanceof UpstreamWalletFileException upstreamException) {
+                        openUpstreamWalletFile(file, upstreamException, forceSameWindow, copied);
+                    } else if(exception instanceof StorageException) {
                         showErrorDialog("Error Opening Wallet", exception.getMessage());
                     } else if(!attemptImportWallet(file, null)) {
                         log.error("Error opening wallet", exception);
@@ -1335,7 +1358,9 @@ public class AppController implements Initializable {
                             Platform.runLater(() -> openWalletFile(file, forceSameWindow));
                         }
                     } else {
-                        if(exception instanceof StorageException) {
+                        if(exception instanceof UpstreamWalletFileException upstreamException) {
+                            openUpstreamWalletFile(file, upstreamException, forceSameWindow, copied);
+                        } else if(exception instanceof StorageException) {
                             showErrorDialog("Error Opening Wallet", exception.getMessage());
                         } else if(!attemptImportWallet(file, password)) {
                             log.error("Error Opening Wallet", exception);

@@ -143,14 +143,16 @@ public class MasterActionListBox extends ActionListBox {
 
     /** Opens the wallet file, or a copy of it if it is upstream Sparrow's, as the desktop does. */
     private static void openWalletFile(File file) {
+        boolean copied = false;
         if(UpstreamWallets.isUpstreamFile(file)) {
             file = UpstreamWallets.offerCopy(file);
             if(file == null) {
                 return;
             }
+            copied = true;
         }
 
-        LoadWallet loadWallet = new LoadWallet(new Storage(file));
+        LoadWallet loadWallet = new LoadWallet(new Storage(file), copied);
         SparrowTerminal.get().getGuiThread().invokeLater(loadWallet);
     }
 

@@ -11,6 +11,8 @@ import com.sparrowwallet.sparrow.SparrowWallet;
 import com.sparrowwallet.sparrow.event.*;
 import com.sparrowwallet.sparrow.io.Storage;
 import com.sparrowwallet.sparrow.io.StorageException;
+import com.sparrowwallet.sparrow.io.UpstreamWalletFileException;
+import com.sparrowwallet.sparrow.io.UpstreamWallets;
 import com.sparrowwallet.sparrow.io.WalletAndKey;
 import com.sparrowwallet.sparrow.terminal.ModalDialog;
 import com.sparrowwallet.sparrow.terminal.SparrowTerminal;
@@ -19,6 +21,7 @@ import javafx.scene.control.ButtonType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.*;
 
@@ -28,10 +31,32 @@ public class LoadWallet implements Runnable {
     private static final Logger log = LoggerFactory.getLogger(LoadWallet.class);
     private final Storage storage;
     private final ModalDialog loadingDialog;
+    //Whether the file is a copy just made of one of upstream Sparrow's, to be removed if it cannot be opened
+    private final boolean copied;
 
     public LoadWallet(Storage storage) {
+        this(storage, false);
+    }
+
+    public LoadWallet(Storage storage, boolean copied) {
         this.storage = storage;
+        this.copied = copied;
         this.loadingDialog = new ModalDialog(storage.getWalletName(null), "Loading...");
+    }
+
+    /** As the desktop does: a copy offered of an older upstream file kept elsewhere, and a newer one refused, with a copy just made of it removed. */
+    private void openUpstreamWalletFile(UpstreamWalletFileException exception) {
+        if(exception.getKind() == UpstreamWalletFileException.Kind.OLDER && !copied) {
+            File copy = UpstreamWallets.offerCopy(storage.getWalletFile(), exception.getMessage());
+            if(copy != null) {
+                SparrowTerminal.get().getGuiThread().invokeLater(new LoadWallet(new Storage(copy), true));
+            }
+        } else {
+            if(copied) {
+                UpstreamWallets.deleteCopy(storage.getWalletFile());
+            }
+            showErrorDialog("Error Opening Wallet", exception.getMessage());
+        }
     }
 
     @Override
@@ -50,7 +75,9 @@ public class LoadWallet implements Runnable {
                     loadWalletService.setOnFailed(workerStateEvent -> {
                         SparrowTerminal.get().getGuiThread().invokeLater(() -> SparrowTerminal.get().getGui().removeWindow(loadingDialog));
                         Throwable exception = workerStateEvent.getSource().getException();
-                        if(exception instanceof StorageException) {
+                        if(exception instanceof UpstreamWalletFileException upstreamException) {
+                            openUpstreamWalletFile(upstreamException);
+                        } else if(exception instanceof StorageException) {
                             showErrorDialog("Error Opening Wallet", exception.getMessage());
                         }
                     });
@@ -86,7 +113,9 @@ public class LoadWallet implements Runnable {
                                 run();
                             }
                         } else {
-                            if(exception instanceof StorageException) {
+                            if(exception instanceof UpstreamWalletFileException upstreamException) {
+                                openUpstreamWalletFile(upstreamException);
+                            } else if(exception instanceof StorageException) {
                                 showErrorDialog("Error Opening Wallet", exception.getMessage());
                             }
                         }

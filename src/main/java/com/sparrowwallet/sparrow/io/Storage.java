@@ -71,6 +71,17 @@ public class Storage {
         return walletFile;
     }
 
+    //A temporary copy made to import from, which may be migrated whoever wrote the original, since the original is not touched
+    private boolean importCopy;
+
+    public boolean isImportCopy() {
+        return importCopy;
+    }
+
+    public void setImportCopy(boolean importCopy) {
+        this.importCopy = importCopy;
+    }
+
     public boolean isEncrypted() throws IOException {
         if(!walletFile.exists()) {
             return false;
