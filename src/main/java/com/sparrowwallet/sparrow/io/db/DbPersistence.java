@@ -676,7 +676,7 @@ public class DbPersistence implements Persistence {
         UpstreamWalletFileException.Kind kind = getUpstreamKind(applied, mayMigrate);
         if(kind == UpstreamWalletFileException.Kind.NEWER) {
             throw new UpstreamWalletFileException(kind, storage.getWalletFile().getName() + " was written by upstream Sparrow 2.5.7 or later, "
-                    + "which records a change to the wallet database under the same number as one of this build's own. Sparrow (BLAKE2b) cannot open it.\n\n"
+                    + "which changes the wallet file in a way Sparrow (BLAKE2b) cannot read, so it cannot be opened here.\n\n"
                     + "Set the wallet up here from its seed or keystores instead.");
         } else if(kind == UpstreamWalletFileException.Kind.OLDER) {
             throw new UpstreamWalletFileException(kind, storage.getWalletFile().getName() + " was last opened by upstream Sparrow 2.5.6 or earlier, "

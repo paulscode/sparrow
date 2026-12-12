@@ -48,7 +48,7 @@ public class LoadWallet implements Runnable {
     /** As the desktop does: a copy offered of an older upstream file kept elsewhere, and a newer one refused, with a copy just made of it removed. */
     private void openUpstreamWalletFile(UpstreamWalletFileException exception) {
         if(exception.getKind() == UpstreamWalletFileException.Kind.OLDER && !copied) {
-            File copy = UpstreamWallets.offerCopy(storage.getWalletFile(), exception.getMessage());
+            File copy = UpstreamWallets.offerCopy(storage.getWalletFile(), "Wallet from an earlier version", exception.getMessage());
             if(copy != null) {
                 SparrowTerminal.get().getGuiThread().invokeLater(new LoadWallet(new Storage(copy), true));
             }

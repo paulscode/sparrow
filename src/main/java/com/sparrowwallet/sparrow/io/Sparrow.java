@@ -136,6 +136,8 @@ public class Sparrow implements WalletImport, WalletExport {
             }
 
             return wallet;
+        } catch(UpstreamWalletFileException e) {
+            throw new ImportException(e.getMessage(), e);
         } catch(IOException | StorageException | MnemonicException e) {
             throw new ImportException("Error importing Sparrow wallet", e);
         } finally {

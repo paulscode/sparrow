@@ -1300,7 +1300,7 @@ public class AppController implements Initializable {
      */
     private void openUpstreamWalletFile(File file, UpstreamWalletFileException exception, boolean forceSameWindow, boolean copied) {
         if(exception.getKind() == UpstreamWalletFileException.Kind.OLDER && !copied) {
-            File copy = UpstreamWallets.offerCopy(file, exception.getMessage());
+            File copy = UpstreamWallets.offerCopy(file, "Wallet from an earlier version", exception.getMessage());
             if(copy != null) {
                 loadWalletFile(copy, forceSameWindow, true);
             }
@@ -1356,7 +1356,8 @@ public class AppController implements Initializable {
                     if(exception instanceof InvalidPasswordException) {
                         Optional<ButtonType> optResponse = showErrorDialog("Invalid Password", "The wallet password was invalid. Try again?", ButtonType.CANCEL, ButtonType.OK);
                         if(optResponse.isPresent() && optResponse.get().equals(ButtonType.OK)) {
-                            Platform.runLater(() -> openWalletFile(file, forceSameWindow));
+                            //The same file again, so a copy just made stays a copy: re-opening it as an original would offer it for copying again
+                            Platform.runLater(() -> loadWalletFile(file, forceSameWindow, copied));
                         }
                     } else {
                         if(exception instanceof UpstreamWalletFileException upstreamException) {

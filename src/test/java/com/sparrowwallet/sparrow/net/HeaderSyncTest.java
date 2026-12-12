@@ -905,7 +905,7 @@ public class HeaderSyncTest {
             ElectrumServer.clearTipRefused();
             assertFalse(ElectrumServer.isHoldingUnlinkedTips());
 
-            ElectrumServer.markTipRefused();
+            ElectrumServer.markTipRefused(Config.get().getServer());
             assertTrue(ElectrumServer.isHoldingUnlinkedTips());
 
             Config.get().setElectrumServer(new Server("tcp://127.0.0.1:50002"));
@@ -915,6 +915,70 @@ public class HeaderSyncTest {
             assertTrue(ElectrumServer.isHoldingUnlinkedTips());
             ElectrumServer.serverCapability.withMerkleProofs(false);
             assertFalse(ElectrumServer.isHoldingUnlinkedTips(), "a server whose proofs are not verified");
+        } finally {
+            ElectrumServer.clearTipRefused();
+            Config.get().setElectrumServer(previousServer);
+            Config.get().setVerifyTransactions(previousVerify);
+            Config.get().setServerType(previousServerType);
+            ElectrumServer.serverCapability = previousCapability;
+        }
+    }
+
+    /**
+     * The decision the subscription takes on each announcement, against a real store: nothing is held from a server never refused; once it has been,
+     * everything but the verified store tip itself is, the honest next block and a forged far tip alike.
+     */
+    @Test
+    public void holdsEverythingButTheStoreTipOnceTheServerHasHadOneRefused() throws Exception {
+        List<BlockHeader> chain = mineChain(Network.REGTEST.getGenesisHeader(), 12, CHAIN_TIME);
+        BlockHeader unlinked = mineChain(Network.REGTEST.getGenesisHeader(), 1, BRANCH_TIME).getFirst();
+        seedStore(chain, 10);
+        withVerifyingServer(() -> {
+            assertFalse(ElectrumServer.shouldHoldAnnouncedTip(new ChainTip(11, chain.get(10))));
+            assertFalse(ElectrumServer.shouldHoldAnnouncedTip(new ChainTip(5000, unlinked)), "a server never refused is not held");
+
+            ElectrumServer.markTipRefused(Config.get().getServer());
+            assertFalse(ElectrumServer.shouldHoldAnnouncedTip(new ChainTip(10, chain.get(9))), "the store tip announced again");
+            assertTrue(ElectrumServer.shouldHoldAnnouncedTip(new ChainTip(11, chain.get(10))), "the next block");
+            assertTrue(ElectrumServer.shouldHoldAnnouncedTip(new ChainTip(5000, unlinked)), "a forged far tip");
+            return null;
+        });
+    }
+
+    /**
+     * A held tip the server can back is linked by the sync and then adopted; one it cannot is refused by the sync throwing, and never adopted.
+     */
+    @Test
+    public void aHeldTipIsAdoptedOnlyOnceTheSyncLinksIt() throws Exception {
+        List<BlockHeader> chain = mineChain(Network.REGTEST.getGenesisHeader(), 12, CHAIN_TIME);
+        BlockHeader unlinked = mineChain(Network.REGTEST.getGenesisHeader(), 1, BRANCH_TIME).getFirst();
+        HeaderStore store = seedStore(chain, 10);
+        serve(chain);
+
+        ChainTip honest = new ChainTip(12, chain.get(11));
+        assertTrue(ElectrumServer.HeaderSyncService.syncAndLinkHeldTip(honest, honest));
+        assertEquals(12, store.getTipHeight());
+
+        ChainTip unheld = new ChainTip(12, chain.get(11));
+        assertFalse(ElectrumServer.HeaderSyncService.syncAndLinkHeldTip(unheld, null), "a tip that was not held is not adopted here");
+
+        ChainTip forged = new ChainTip(5000, unlinked);
+        assertThrows(VerificationException.class, () -> ElectrumServer.HeaderSyncService.syncAndLinkHeldTip(forged, forged));
+        assertEquals(12, store.getTipHeight());
+    }
+
+    private static void withVerifyingServer(Callable<Void> task) throws Exception {
+        ServerCapability previousCapability = ElectrumServer.serverCapability;
+        ServerType previousServerType = Config.get().getServerType();
+        Server previousServer = Config.get().getElectrumServer();
+        boolean previousVerify = Config.get().isVerifyTransactions();
+        try {
+            ElectrumServer.serverCapability = new ServerCapability(true, true, true);
+            Config.get().setServerType(ServerType.ELECTRUM_SERVER);
+            Config.get().setVerifyTransactions(true);
+            Config.get().setElectrumServer(new Server("tcp://127.0.0.1:50001"));
+            ElectrumServer.clearTipRefused();
+            task.call();
         } finally {
             ElectrumServer.clearTipRefused();
             Config.get().setElectrumServer(previousServer);

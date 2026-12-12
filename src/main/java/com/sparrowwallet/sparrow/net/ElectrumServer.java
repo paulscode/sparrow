@@ -151,8 +151,8 @@ public class ElectrumServer {
 
     //The server whose announced tip the header sync last refused. A lone announced header need only meet the target it claims for itself, so a server
     //that has announced one it could not substantiate can announce another at little cost, and each would stand as the chain height until its own sync
-    //failed. From the first refusal, for the rest of the session while that server is the configured one, its announcements are adopted only once the
-    //sync has linked them in.
+    //failed. From the first refusal, for the rest of the session whenever that server is the configured one, its announcements are adopted only once
+    //the sync has linked them in. Kept when switching away and back: the server is no more trustworthy for having been away.
     private static volatile Server tipRefusedServer;
 
     //An unlinked tip announced on connecting to that server, for the header sync to substantiate once the connection is up
@@ -3364,8 +3364,13 @@ public class ElectrumServer {
         return refused != null && refused.equals(Config.get().getServer()) && isVerifyingTransactions();
     }
 
-    static void markTipRefused() {
-        tipRefusedServer = Config.get().getServer();
+    static void markTipRefused(Server server) {
+        tipRefusedServer = server;
+    }
+
+    /** Whether an announcement from the connected server waits for the header sync to link it before the application sees it. */
+    static boolean shouldHoldAnnouncedTip(ChainTip tip) {
+        return isHoldingUnlinkedTips() && !isVerifiedStoreTip(tip);
     }
 
     static void clearTipRefused() {
@@ -3988,13 +3993,14 @@ public class ElectrumServer {
                 @Override
                 protected Void call() throws Exception {
                     ChainTip tip = announcedTip;
+                    //The server this run is against, read now: a refusal arriving after the user has switched server is this one's, not the next's
+                    Server server = Config.get().getServer();
                     try {
-                        syncAnnouncedHeaders(tip);
-                        if(tip != null && tip.isSameBlock(heldTip) && isInVerifiedStore(tip)) {
+                        if(syncAndLinkHeldTip(tip, heldTip)) {
                             adoptHeldTip(tip);
                         }
                     } catch(VerificationException | UnsupportedMethodException e) {
-                        refuseAnnouncedTip(tip, e);
+                        refuseAnnouncedTip(tip, server, e);
                     } catch(ServerException | ElectrumServerRpcException e) {
                         //A failed call says nothing about the chain on its own, but a server answering every request for these headers with an error
                         //has not substantiated the tip any more than one serving the wrong headers
@@ -4003,7 +4009,7 @@ public class ElectrumServer {
                             throw e;
                         }
 
-                        refuseAnnouncedTip(tip, e);
+                        refuseAnnouncedTip(tip, server, e);
                     }
 
                     return null;
@@ -4017,21 +4023,33 @@ public class ElectrumServer {
          * only meet the target it claims for itself, which at the minimum difficulty costs nothing to produce, so until it links into the chain the height
          * it arrived with is only the server's claim, as is every confirmation count taken from it.
          */
-        private void refuseAnnouncedTip(ChainTip tip, Exception e) throws ServerException {
+        private void refuseAnnouncedTip(ChainTip tip, Server server, Exception e) throws ServerException {
             ChainTip storeTip = getStoreTip();
             Platform.runLater(() -> {
-                //A run overtaken by a later announcement has nothing left to correct, and may have been against a server since replaced
+                //A run overtaken by a later announcement has nothing left to correct
                 if(!tip.isSameBlock(announcedTip)) {
                     return;
                 }
 
-                markTipRefused();
+                markTipRefused(server);
 
-                if(storeTip.header() != null) {
+                //A held tip never moved the height, so there is nothing to set back
+                if(tip.isSameBlock(heldTip)) {
+                    heldTip = null;
+                } else if(storeTip.header() != null) {
                     EventManager.get().post(new NewBlockEvent(storeTip.height(), storeTip.header()));
                 }
                 warnInvalidTip("Could not verify the block header chain to the tip announced at height " + tip.height() + ": " + e.getMessage());
             });
+        }
+
+        /**
+         * Syncs the store to the announced tip, and says whether it is a held one the sync has now linked in, to be adopted. Throws as the sync does,
+         * which for a held tip the server cannot substantiate is the refusal.
+         */
+        static boolean syncAndLinkHeldTip(ChainTip tip, ChainTip held) throws ServerException {
+            syncAnnouncedHeaders(tip);
+            return tip != null && tip.isSameBlock(held) && isInVerifiedStore(tip);
         }
 
         /**
