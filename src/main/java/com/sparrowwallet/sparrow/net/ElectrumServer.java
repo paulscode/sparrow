@@ -149,6 +149,15 @@ public class ElectrumServer {
 
     private static volatile long lastTipWarningLoggedAt;
 
+    //The server whose announced tip the header sync last refused. A lone announced header need only meet the target it claims for itself, so a server
+    //that has announced one it could not substantiate can announce another at little cost, and each would stand as the chain height until its own sync
+    //failed. From the first refusal until the server changes, its announcements are adopted only where they extend the verified store or once the sync
+    //has linked them in.
+    private static volatile Server tipRefusedServer;
+
+    //An unlinked tip announced on connecting to that server, for the header sync to substantiate once the connection is up
+    private static volatile ChainTip connectionHeldTip;
+
     //A server refusing for capacity recovers within these attempts, one that cannot substantiate a height never does. Not final so tests need not wait
     static int proofAttempts = 4;
 
@@ -3348,6 +3357,63 @@ public class ElectrumServer {
     }
 
     /**
+     * Whether the connected server's announcements are being held until they link into the verified store, which is so once it has had one refused.
+     */
+    static boolean isHoldingUnlinkedTips() {
+        Server refused = tipRefusedServer;
+        return refused != null && refused.equals(Config.get().getServer()) && isVerifyingTransactions();
+    }
+
+    static void markTipRefused() {
+        tipRefusedServer = Config.get().getServer();
+    }
+
+    static void clearTipRefused() {
+        tipRefusedServer = null;
+        connectionHeldTip = null;
+    }
+
+    /**
+     * Whether an announced tip can stand before the header sync has examined it: it is the verified store tip announced again, or the next block on it.
+     * Anything else - a gap, a branch, a lower height - is only the server's word until the sync links it.
+     */
+    static boolean extendsStore(ChainTip storeTip, ChainTip announced) {
+        if(storeTip == null || storeTip.header() == null || announced == null || announced.header() == null) {
+            return false;
+        }
+
+        if(announced.height() == storeTip.height() + 1) {
+            return announced.header().getPrevBlockHash().equals(storeTip.header().getHash());
+        }
+
+        return storeTip.isSameBlock(announced);
+    }
+
+    static boolean extendsVerifiedStore(ChainTip announced) {
+        try {
+            return extendsStore(getStoreTip(), announced);
+        } catch(ServerException e) {
+            log.warn("Could not read the block header store: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Whether the verified store holds this block at its height, which is what a held tip needs before it is adopted.
+     */
+    static boolean isInVerifiedStore(ChainTip tip) {
+        try {
+            HeaderStore store = getHeaderStore();
+            synchronized(store) {
+                return tip.height() >= store.getStartHeight() && tip.height() <= store.getTipHeight() && tip.header().getHash().equals(store.getHash(tip.height()));
+            }
+        } catch(ServerException | IOException e) {
+            log.warn("Could not read the block header store: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Logs and shows a status warning for an invalid tip. A hostile server can send invalid tips at any rate, so warnings are rate limited,
      * and the status warning is shown at most once per episode of invalid tips (reset on any valid tip).
      */
@@ -3374,15 +3440,19 @@ public class ElectrumServer {
     }
 
     static void updateTipReceived(BlockHeaderTip tip) {
+        updateTipReceived(new ChainTip(tip.height, tip.getBlockHeader()));
+    }
+
+    static void updateTipReceived(ChainTip tip) {
         //Only a block not seen before shows the server is still following the chain
-        Sha256Hash tipHash = tip.getBlockHeader().getHash();
+        Sha256Hash tipHash = tip.header().getHash();
         if(!tipHash.equals(lastTipHash)) {
             lastTipHash = tipHash;
             lastTipReceivedAt = System.currentTimeMillis();
             staleTipWarned = false;
         }
         invalidTipWarned = false;
-        if(tip.height >= Network.get().getHeaderCheckpoints().getMaxHeight()) {
+        if(tip.height() >= Network.get().getHeaderCheckpoints().getMaxHeight()) {
             tipReachedCheckpoints = true;
         }
     }
@@ -3673,6 +3743,27 @@ public class ElectrumServer {
                             tip = new BlockHeaderTip();
                         }
 
+                        //A server that has had a tip refused this session connects at the verified height, and the height it announced follows once the
+                        //header sync has linked it in, as its announcements do while connected
+                        int connectedHeight = tip.height;
+                        BlockHeader connectedHeader = tip.getBlockHeader();
+                        connectionHeldTip = null;
+                        if(subscribe && isHoldingUnlinkedTips()) {
+                            ChainTip announced = new ChainTip(tip.height, tip.getBlockHeader());
+                            ChainTip storeTip = null;
+                            try {
+                                storeTip = getStoreTip();
+                            } catch(ServerException e) {
+                                log.warn("Could not read the block header store: " + e.getMessage());
+                            }
+                            if(storeTip != null && storeTip.header() != null && !extendsStore(storeTip, announced)) {
+                                log.info("Holding the tip announced at height " + tip.height + " until it links into the verified header chain");
+                                connectionHeldTip = announced;
+                                connectedHeight = storeTip.height();
+                                connectedHeader = storeTip.header();
+                            }
+                        }
+
                         String banner = electrumServer.getServerBanner();
 
                         Map<Integer, Double> blockTargetFeeRates = electrumServer.getFeeEstimates(AppServices.TARGET_BLOCKS_RANGE, true);
@@ -3684,7 +3775,7 @@ public class ElectrumServer {
                             blockTargetFeeRates.computeIfPresent(blockTarget, (blocks, feeRate) -> feeRate < minimumRelayFeeRate ? minimumRelayFeeRate : feeRate);
                         }
 
-                        return new ConnectionEvent(serverVersion, banner, tip.height, tip.getBlockHeader(), blockTargetFeeRates, mempoolRateSizes, minimumRelayFeeRate);
+                        return new ConnectionEvent(serverVersion, banner, connectedHeight, connectedHeader, blockTargetFeeRates, mempoolRateSizes, minimumRelayFeeRate);
                     } else {
                         if(reader.isAlive()) {
                             electrumServer.ping();
@@ -3892,6 +3983,9 @@ public class ElectrumServer {
         //The pair from the event that last restarted this service: the height and the header of one announcement, never of two
         private volatile ChainTip announcedTip;
 
+        //An announcement held back from the application until the sync links it, after which it is posted as a NewBlockEvent
+        private volatile ChainTip heldTip;
+
         //The announcement whose run last failed, so that one still unsubstantiated when its retry fails too is refused rather than retried indefinitely.
         //Held as the tip rather than a count, since a run cancelled by a later announcement can still fail after it and would spend that one's retry
         private volatile ChainTip failedTip;
@@ -3904,6 +3998,9 @@ public class ElectrumServer {
                     ChainTip tip = announcedTip;
                     try {
                         syncAnnouncedHeaders(tip);
+                        if(tip != null && tip.isSameBlock(heldTip) && isInVerifiedStore(tip)) {
+                            adoptHeldTip(tip);
+                        }
                     } catch(VerificationException | UnsupportedMethodException e) {
                         refuseAnnouncedTip(tip, e);
                     } catch(ServerException | ElectrumServerRpcException e) {
@@ -3929,6 +4026,7 @@ public class ElectrumServer {
          * it arrived with is only the server's claim, as is every confirmation count taken from it.
          */
         private void refuseAnnouncedTip(ChainTip tip, Exception e) throws ServerException {
+            markTipRefused();
             ChainTip storeTip = getStoreTip();
             Platform.runLater(() -> {
                 //A run overtaken by a later announcement has nothing left to correct
@@ -3940,6 +4038,22 @@ public class ElectrumServer {
                     EventManager.get().post(new NewBlockEvent(storeTip.height(), storeTip.header()));
                 }
                 warnInvalidTip("Could not verify the block header chain to the tip announced at height " + tip.height() + ": " + e.getMessage());
+            });
+        }
+
+        /**
+         * Posts a held tip to the application now that the sync has linked it into the verified chain, unless a later announcement has overtaken it.
+         */
+        private void adoptHeldTip(ChainTip tip) {
+            Platform.runLater(() -> {
+                if(!tip.isSameBlock(heldTip) || !tip.isSameBlock(announcedTip)) {
+                    return;
+                }
+
+                heldTip = null;
+                updateTipReceived(tip);
+                updateRetrievedBlockHeaders(tip.height(), tip.header());
+                EventManager.get().post(new NewBlockEvent(tip.height(), tip.header()));
             });
         }
 
@@ -3975,7 +4089,21 @@ public class ElectrumServer {
                 return;
             }
 
-            announcedTip = new ChainTip(event.getBlockHeight(), event.getBlockHeader());
+            ChainTip held = connectionHeldTip;
+            connectionHeldTip = null;
+            heldTip = held;
+            announcedTip = held != null ? held : new ChainTip(event.getBlockHeight(), event.getBlockHeader());
+            restart();
+        }
+
+        @Subscribe
+        public void unlinkedTip(UnlinkedTipEvent event) {
+            if(!isVerifyingTransactions()) {
+                return;
+            }
+
+            heldTip = event.tip();
+            announcedTip = event.tip();
             restart();
         }
 

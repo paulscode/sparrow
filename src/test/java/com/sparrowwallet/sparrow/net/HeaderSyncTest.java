@@ -14,6 +14,7 @@ import com.sparrowwallet.sparrow.EventManager;
 import com.sparrowwallet.sparrow.SparrowWallet;
 import com.sparrowwallet.sparrow.event.ChainReorgEvent;
 import com.sparrowwallet.sparrow.io.Config;
+import com.sparrowwallet.sparrow.io.Server;
 import com.sparrowwallet.sparrow.io.Storage;
 import com.google.common.eventbus.Subscribe;
 import org.junit.jupiter.api.AfterAll;
@@ -841,6 +842,82 @@ public class HeaderSyncTest {
             ElectrumServer.HeaderSyncService.syncAnnouncedHeaders(tip);
             assertFalse(ElectrumServer.serverCapability.supportsMerkleProofs());
         } finally {
+            Config.get().setServerType(previousServerType);
+            ElectrumServer.serverCapability = previousCapability;
+        }
+    }
+
+    /**
+     * What may stand as the chain height before the sync has examined it, from a server that has had a tip refused: the verified store tip announced
+     * again, or the block on top of it. A gap, a branch and a lower height are only the server's word until the sync links them.
+     */
+    @Test
+    public void onlyTheStoreTipOrTheNextBlockOnItExtendsTheStore() throws Exception {
+        List<BlockHeader> chain = mineChain(Network.REGTEST.getGenesisHeader(), 12, CHAIN_TIME);
+        List<BlockHeader> branch = mineChain(chain.get(8), 3, BRANCH_TIME);
+        ChainTip storeTip = new ChainTip(10, chain.get(9));
+
+        assertTrue(ElectrumServer.extendsStore(storeTip, new ChainTip(11, chain.get(10))));
+        assertTrue(ElectrumServer.extendsStore(storeTip, new ChainTip(10, chain.get(9))));
+        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(12, chain.get(11))), "a gap");
+        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(11, branch.get(1))), "the next height on another branch");
+        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(10, branch.get(0))), "the store height on another branch");
+        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(9, chain.get(8))), "a lower height");
+        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(5000, chain.get(10))), "the next header at an inflated height");
+        assertFalse(ElectrumServer.extendsStore(new ChainTip(0, null), new ChainTip(1, chain.getFirst())), "an empty store");
+    }
+
+    /**
+     * A held tip is adopted only once the store holds that very block at that height, which a forged tip above the served chain never reaches.
+     */
+    @Test
+    public void aHeldTipCountsAsLinkedOnlyOnceTheStoreHoldsIt() throws Exception {
+        List<BlockHeader> chain = mineChain(Network.REGTEST.getGenesisHeader(), 12, CHAIN_TIME);
+        BlockHeader unlinked = mineChain(Network.REGTEST.getGenesisHeader(), 1, BRANCH_TIME).getFirst();
+        seedStore(chain, 10);
+        serve(chain);
+
+        ChainTip tip = new ChainTip(12, chain.get(11));
+        assertFalse(ElectrumServer.isInVerifiedStore(tip));
+        ElectrumServer.HeaderSyncService.syncAnnouncedHeaders(tip);
+        assertTrue(ElectrumServer.isInVerifiedStore(tip));
+
+        assertFalse(ElectrumServer.isInVerifiedStore(new ChainTip(5000, unlinked)));
+        assertFalse(ElectrumServer.isInVerifiedStore(new ChainTip(12, unlinked)), "another block at a stored height");
+    }
+
+    /**
+     * After a refusal the same server's unlinked announcements are held, since another forged tip costs it little and would otherwise stand as the
+     * chain height until its own sync failed. Another server, or one whose proofs are not being verified, is not held.
+     */
+    @Test
+    public void holdsUnlinkedTipsFromTheServerThatHadOneRefused() throws Exception {
+        ServerCapability previousCapability = ElectrumServer.serverCapability;
+        ServerType previousServerType = Config.get().getServerType();
+        Server previousServer = Config.get().getElectrumServer();
+        boolean previousVerify = Config.get().isVerifyTransactions();
+        try {
+            ElectrumServer.serverCapability = new ServerCapability(true, true, true);
+            Config.get().setServerType(ServerType.ELECTRUM_SERVER);
+            Config.get().setVerifyTransactions(true);
+            Config.get().setElectrumServer(new Server("tcp://127.0.0.1:50001"));
+            ElectrumServer.clearTipRefused();
+            assertFalse(ElectrumServer.isHoldingUnlinkedTips());
+
+            ElectrumServer.markTipRefused();
+            assertTrue(ElectrumServer.isHoldingUnlinkedTips());
+
+            Config.get().setElectrumServer(new Server("tcp://127.0.0.1:50002"));
+            assertFalse(ElectrumServer.isHoldingUnlinkedTips(), "another server");
+
+            Config.get().setElectrumServer(new Server("tcp://127.0.0.1:50001"));
+            assertTrue(ElectrumServer.isHoldingUnlinkedTips());
+            ElectrumServer.serverCapability.withMerkleProofs(false);
+            assertFalse(ElectrumServer.isHoldingUnlinkedTips(), "a server whose proofs are not verified");
+        } finally {
+            ElectrumServer.clearTipRefused();
+            Config.get().setElectrumServer(previousServer);
+            Config.get().setVerifyTransactions(previousVerify);
             Config.get().setServerType(previousServerType);
             ElectrumServer.serverCapability = previousCapability;
         }

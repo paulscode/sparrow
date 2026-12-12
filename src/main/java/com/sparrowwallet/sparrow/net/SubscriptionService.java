@@ -4,8 +4,10 @@ import com.github.arteam.simplejsonrpc.core.annotation.JsonRpcMethod;
 import com.github.arteam.simplejsonrpc.core.annotation.JsonRpcOptional;
 import com.github.arteam.simplejsonrpc.core.annotation.JsonRpcParam;
 import com.github.arteam.simplejsonrpc.core.annotation.JsonRpcService;
+import com.sparrowwallet.sparrow.ChainTip;
 import com.sparrowwallet.sparrow.EventManager;
 import com.sparrowwallet.sparrow.event.NewBlockEvent;
+import com.sparrowwallet.sparrow.event.UnlinkedTipEvent;
 import com.sparrowwallet.sparrow.event.WalletNodeHistoryChangedEvent;
 import javafx.application.Platform;
 import org.slf4j.Logger;
@@ -24,6 +26,14 @@ public class SubscriptionService {
         String tipError = ElectrumServer.getAnnouncedTipValidationError(header);
         if(tipError != null) {
             ElectrumServer.warnInvalidTip(tipError);
+            return;
+        }
+
+        //From a server that has had a tip refused, a block that does not extend the verified store waits for the header sync to link it
+        ChainTip tip = new ChainTip(header.height, header.getBlockHeader());
+        if(ElectrumServer.isHoldingUnlinkedTips() && !ElectrumServer.extendsVerifiedStore(tip)) {
+            log.info("Holding the tip announced at height " + header.height + " until it links into the verified header chain");
+            Platform.runLater(() -> EventManager.get().post(new UnlinkedTipEvent(tip)));
             return;
         }
 
