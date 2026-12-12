@@ -14,14 +14,14 @@ Sparrow is a modern desktop Bitcoin wallet application supporting most hardware 
 Release binaries are on the [releases page](https://github.com/paulscode/sparrow/releases) of this
 repository. There is no website, and these binaries are not distributed by sparrowwallet.com.
 
-Each release has the following files, shown here for 2.5.6-blake2b.8:
+Each release has the following files, shown here for 2.5.7-blake2b.1:
 
 | Platform | Installer | Archive |
 |---|---|---|
-| macOS (Apple silicon, Intel) | `Sparrow-BLAKE2b-2.5.6-blake2b.8-aarch64.dmg`, `…-x86_64.dmg` | |
-| Windows | `Sparrow-BLAKE2b-2.5.6-blake2b.8.msi` | `Sparrow-BLAKE2b-2.5.6-blake2b.8.zip` |
-| Linux, Debian and Ubuntu | `sparrowwallet-blake2b_2.5.6-8_amd64.deb`, `…_arm64.deb` | `sparrowwallet-blake2b-2.5.6-blake2b.8-x86_64.tar.gz`, `…-aarch64.tar.gz` |
-| Linux, Fedora and RHEL | `sparrowwallet-blake2b-2.5.6-8.x86_64.rpm`, `…aarch64.rpm` | |
+| macOS (Apple silicon, Intel) | `Sparrow-BLAKE2b-2.5.7-blake2b.1-aarch64.dmg`, `…-x86_64.dmg` | |
+| Windows | `Sparrow-BLAKE2b-2.5.7-blake2b.1.msi` | `Sparrow-BLAKE2b-2.5.7-blake2b.1.zip` |
+| Linux, Debian and Ubuntu | `sparrowwallet-blake2b_2.5.7-1_amd64.deb`, `…_arm64.deb` | `sparrowwallet-blake2b-2.5.7-blake2b.1-x86_64.tar.gz`, `…-aarch64.tar.gz` |
+| Linux, Fedora and RHEL | `sparrowwallet-blake2b-2.5.7-1.x86_64.rpm`, `…aarch64.rpm` | |
 
 Sparrow Server, the terminal-only build for Linux, comes as `sparrowserver-blake2b` in the same
 `.deb`, `.rpm` and `.tar.gz` forms.
@@ -121,8 +121,8 @@ Upstream's release binaries are reproducible from v1.5.0 onwards (pre codesignin
 
 - Clone `https://github.com/paulscode/sparrow.git` and check out a tag of the form `v2.5.6-blake2b.7`.
 - The JDK: Eclipse Temurin 25.0.2+10 for 2.5.4-blake2b.1 to 2.5.6-blake2b.6, 25.0.5+8 for 2.5.6-blake2b.7 to .11, and
-  25.0.5.1+2 from 2.5.7-blake2b.1. The doc's "v2.5.6 and later" means upstream's 2.5.6, which this fork's
-  2.5.6-blake2b.1 to .6 predate.
+  25.0.5.1+2 from 2.5.7-blake2b.1. The doc gives 25.0.5+8 for all of v2.5.6, but this fork's 2.5.6-blake2b.1 to .6
+  predate that change.
 - The built image is `build/jpackage/Sparrow BLAKE2b`, not `build/jpackage/Sparrow`.
 
 This fork's binaries are built by GitHub Actions from the tag, and reproducibility has not been verified independently.
@@ -205,7 +205,8 @@ Usage: sparrowblake2b [options]
       Default: false
 ```
 
-Note that testnet currently refers to testnet3.
+Note that testnet currently refers to testnet3. Knots has no testnet5, so on testnet5, as on testnet3 and signet, this
+build follows the ordinary chain.
 
 As a fallback, the network (mainnet, testnet, testnet4, testnet5, regtest or signet) can also be set using an environment variable `SPARROW_NETWORK`. For example:
 

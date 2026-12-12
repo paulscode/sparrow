@@ -579,7 +579,7 @@ public class HeadersController extends TransactionFormController implements Init
             SigHash declaredSigHash = psbt.getPsbtInputs().stream().map(PSBTInput::getSigHash).filter(Objects::nonNull).findFirst().orElse(requiredSigHash);
             //Silent payments fix the base type only. The opt-in commits to every input and output as ALL does, so an
             //opted-in PSBT keeps it here; offering plain ALL instead would read as unprotected and could sign as such.
-            SigHash psbtSigHash = silentPaymentOutput ? recommendedSigHashFor(requiredSigHash, declaredSigHash) : declaredSigHash;
+            SigHash psbtSigHash = offeredSigHashFor(declaredSigHash, requiredSigHash, silentPaymentOutput);
             List<SigHash> signingTypes = unifiedItemsFor(taprootInput ? SigHash.TAPROOT_SIGNING_TYPES : SigHash.LEGACY_SIGNING_TYPES, psbtSigHash);
             SigHash recommendedSigHash = recommendedSigHashFor(requiredSigHash, psbtSigHash);
             sigHash.setItems(FXCollections.observableList(silentPaymentOutput ? List.of(psbtSigHash) : signingTypes));
@@ -1128,6 +1128,15 @@ public class HeadersController extends TransactionFormController implements Init
      */
     static SigHash recommendedSigHashFor(SigHash requiredSigHash, SigHash psbtSigHash) {
         return psbtSigHash.isUnified() ? requiredSigHash.withUnified() : requiredSigHash;
+    }
+
+    /**
+     * The type the transaction tab shows for a PSBT, and for one paying a silent payment address the only type it offers.
+     * That one is ALL, or DEFAULT for taproot, carrying the opt-in where the PSBT declares it: offering plain ALL there
+     * would show an opted-in send as unprotected, and choosing it would write plain ALL to every input.
+     */
+    static SigHash offeredSigHashFor(SigHash declaredSigHash, SigHash requiredSigHash, boolean silentPaymentOutput) {
+        return silentPaymentOutput ? recommendedSigHashFor(requiredSigHash, declaredSigHash) : declaredSigHash;
     }
 
     /**

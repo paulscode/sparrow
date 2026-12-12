@@ -33,7 +33,17 @@ public class SilentPaymentSigHashTest {
 
     @Test
     public void theOfferedTypeFollowsTheOptIn() {
-        Assertions.assertEquals(SigHash.UNIFIED_ALL, HeadersController.recommendedSigHashFor(SigHash.DEFAULT, SigHash.UNIFIED_ALL));
-        Assertions.assertEquals(SigHash.ALL, HeadersController.recommendedSigHashFor(SigHash.ALL, SigHash.NONE));
+        //Upstream offers the required type itself, plain ALL or DEFAULT, whatever the PSBT declares
+        Assertions.assertEquals(SigHash.UNIFIED_ALL, HeadersController.offeredSigHashFor(SigHash.UNIFIED_ALL, SigHash.ALL, true));
+        Assertions.assertEquals(SigHash.UNIFIED_ALL, HeadersController.offeredSigHashFor(SigHash.UNIFIED_ALL, SigHash.DEFAULT, true));
+        Assertions.assertEquals(SigHash.UNIFIED_ALL, HeadersController.offeredSigHashFor(SigHash.UNIFIED_NONE, SigHash.ALL, true));
+        Assertions.assertEquals(SigHash.ALL, HeadersController.offeredSigHashFor(SigHash.NONE, SigHash.ALL, true));
+        Assertions.assertEquals(SigHash.DEFAULT, HeadersController.offeredSigHashFor(SigHash.DEFAULT, SigHash.DEFAULT, true));
+    }
+
+    @Test
+    public void withoutASilentPaymentTheDeclaredTypeIsShown() {
+        Assertions.assertEquals(SigHash.UNIFIED_NONE, HeadersController.offeredSigHashFor(SigHash.UNIFIED_NONE, SigHash.ALL, false));
+        Assertions.assertEquals(SigHash.NONE, HeadersController.offeredSigHashFor(SigHash.NONE, SigHash.ALL, false));
     }
 }

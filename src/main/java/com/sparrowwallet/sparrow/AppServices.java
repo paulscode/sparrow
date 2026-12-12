@@ -1762,7 +1762,7 @@ public class AppServices {
     }
 
     /**
-     * Warns, without blocking the connection, that the configured Bitcoin Core node is neither on this computer or local network nor an onion address.
+     * Warns, without blocking the connection, that the configured node is neither on this computer or local network nor an onion address.
      * Returns whether the warning was shown, so that each settings view can show it once.
      */
     public static boolean showRemoteCoreServerWarning(Config config) {
@@ -2066,7 +2066,7 @@ public class AppServices {
 
     private static void openAuth47Uri(URI uri) {
         if(isWaitingForTor()) {
-            showErrorDialog("Tor Not Running", "Authentication must be done over Tor, which is not yet running. Try again once Sparrow is connected.");
+            showErrorDialog("Tor Not Running", "Authentication must be done over Tor, which is not yet running. Try again once connected.");
             return;
         }
 
@@ -2092,7 +2092,7 @@ public class AppServices {
 
     private static void openLnurlAuthUri(URI uri) {
         if(isWaitingForTor()) {
-            showErrorDialog("Tor Not Running", "Authentication must be done over Tor, which is not yet running. Try again once Sparrow is connected.");
+            showErrorDialog("Tor Not Running", "Authentication must be done over Tor, which is not yet running. Try again once connected.");
             return;
         }
 
