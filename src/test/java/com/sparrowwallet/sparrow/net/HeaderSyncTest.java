@@ -848,23 +848,24 @@ public class HeaderSyncTest {
     }
 
     /**
-     * What may stand as the chain height before the sync has examined it, from a server that has had a tip refused: the verified store tip announced
-     * again, or the block on top of it. A gap, a branch and a lower height are only the server's word until the sync links them.
+     * What may stand as the chain height before the sync has examined it, from a server that has had a tip refused: only the verified store tip
+     * announced again. Even the next block on it need only meet the target it claims until the sync appends it, so a server refused once could
+     * otherwise keep the height one block high with a fresh forgery after each refusal.
      */
     @Test
-    public void onlyTheStoreTipOrTheNextBlockOnItExtendsTheStore() throws Exception {
+    public void onlyTheStoreTipItselfStandsUnexamined() throws Exception {
         List<BlockHeader> chain = mineChain(Network.REGTEST.getGenesisHeader(), 12, CHAIN_TIME);
         List<BlockHeader> branch = mineChain(chain.get(8), 3, BRANCH_TIME);
         ChainTip storeTip = new ChainTip(10, chain.get(9));
 
-        assertTrue(ElectrumServer.extendsStore(storeTip, new ChainTip(11, chain.get(10))));
-        assertTrue(ElectrumServer.extendsStore(storeTip, new ChainTip(10, chain.get(9))));
-        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(12, chain.get(11))), "a gap");
-        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(11, branch.get(1))), "the next height on another branch");
-        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(10, branch.get(0))), "the store height on another branch");
-        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(9, chain.get(8))), "a lower height");
-        assertFalse(ElectrumServer.extendsStore(storeTip, new ChainTip(5000, chain.get(10))), "the next header at an inflated height");
-        assertFalse(ElectrumServer.extendsStore(new ChainTip(0, null), new ChainTip(1, chain.getFirst())), "an empty store");
+        assertTrue(ElectrumServer.isStoreTip(storeTip, new ChainTip(10, chain.get(9))));
+        assertFalse(ElectrumServer.isStoreTip(storeTip, new ChainTip(11, chain.get(10))), "the next block");
+        assertFalse(ElectrumServer.isStoreTip(storeTip, new ChainTip(12, chain.get(11))), "a gap");
+        assertFalse(ElectrumServer.isStoreTip(storeTip, new ChainTip(11, branch.get(1))), "the next height on another branch");
+        assertFalse(ElectrumServer.isStoreTip(storeTip, new ChainTip(10, branch.get(0))), "the store height on another branch");
+        assertFalse(ElectrumServer.isStoreTip(storeTip, new ChainTip(9, chain.get(8))), "a lower height");
+        assertFalse(ElectrumServer.isStoreTip(storeTip, new ChainTip(5000, chain.get(9))), "the store tip at an inflated height");
+        assertFalse(ElectrumServer.isStoreTip(new ChainTip(0, null), new ChainTip(1, chain.getFirst())), "an empty store");
     }
 
     /**

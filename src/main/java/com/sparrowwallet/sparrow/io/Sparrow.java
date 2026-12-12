@@ -108,7 +108,7 @@ public class Sparrow implements WalletImport, WalletExport {
             }
 
             storage = new Storage(persistenceType, tempFile);
-            storage.setImportCopy(true);
+            storage.setOwnCopy(true);
             Wallet wallet;
             if(!isEncrypted(tempFile)) {
                 wallet = storage.loadUnencryptedWallet().getWallet();

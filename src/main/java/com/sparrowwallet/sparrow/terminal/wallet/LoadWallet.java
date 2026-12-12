@@ -41,6 +41,7 @@ public class LoadWallet implements Runnable {
     public LoadWallet(Storage storage, boolean copied) {
         this.storage = storage;
         this.copied = copied;
+        storage.setOwnCopy(copied);
         this.loadingDialog = new ModalDialog(storage.getWalletName(null), "Loading...");
     }
 

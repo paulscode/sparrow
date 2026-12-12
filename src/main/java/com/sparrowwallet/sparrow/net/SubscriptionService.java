@@ -29,9 +29,9 @@ public class SubscriptionService {
             return;
         }
 
-        //From a server that has had a tip refused, a block that does not extend the verified store waits for the header sync to link it
+        //From a server that has had a tip refused, anything but the verified store tip waits for the header sync to link it
         ChainTip tip = new ChainTip(header.height, header.getBlockHeader());
-        if(ElectrumServer.isHoldingUnlinkedTips() && !ElectrumServer.extendsVerifiedStore(tip)) {
+        if(ElectrumServer.isHoldingUnlinkedTips() && !ElectrumServer.isVerifiedStoreTip(tip)) {
             log.info("Holding the tip announced at height " + header.height + " until it links into the verified header chain");
             Platform.runLater(() -> EventManager.get().post(new UnlinkedTipEvent(tip)));
             return;

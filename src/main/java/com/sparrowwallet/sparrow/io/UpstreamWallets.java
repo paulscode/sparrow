@@ -47,14 +47,16 @@ public final class UpstreamWallets {
         return isUpstreamFile(file, upstreamHomes(), ownWalletsDir().toPath());
     }
 
-    /** Whether the file is in this build's wallets folder, its own or a configured one, rather than in one of upstream's or anywhere else. */
+    /**
+     * Whether the file is in this build's own wallets folder under its home. Not a configured one: the folder a file is opened from can be made the
+     * configured one in the same action, and one shared with upstream is upstream's as much as this build's.
+     */
     public static boolean isInOwnWalletsFolder(File file) {
         if(isUpstreamFile(file)) {
             return false;
         }
 
-        Path path = resolve(file.toPath());
-        return path.startsWith(resolve(ownWalletsDir().toPath())) || path.startsWith(resolve(Storage.getWalletsDir().toPath()));
+        return resolve(file.toPath()).startsWith(resolve(ownWalletsDir().toPath()));
     }
 
     /**
@@ -125,6 +127,12 @@ public final class UpstreamWallets {
     public static void deleteCopy(File copy) {
         try {
             Files.deleteIfExists(copy.toPath());
+            //And whatever H2 left beside it on opening
+            String extension = "." + PersistenceType.DB.getExtension();
+            if(copy.getName().endsWith(extension)) {
+                String base = copy.getName().substring(0, copy.getName().length() - extension.length());
+                Files.deleteIfExists(copy.toPath().resolveSibling(base + ".trace.db"));
+            }
         } catch(IOException e) {
             log.warn("Could not remove the copy at " + copy.getAbsolutePath(), e);
         }

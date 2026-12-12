@@ -671,16 +671,16 @@ public class DbPersistence implements Persistence {
             IOUtils.deleteDirectory(migrationDir);
         }
 
-        //An import copy is a temporary file outside the wallets folder that may be migrated, as the original is untouched; a newer file still cannot be
-        boolean mayMigrate = storage.isImportCopy() || UpstreamWallets.isInOwnWalletsFolder(storage.getWalletFile());
+        //A copy just made, to import from or of upstream's file, may be migrated, as its original is untouched; a newer file still cannot be
+        boolean mayMigrate = storage.isOwnCopy() || UpstreamWallets.isInOwnWalletsFolder(storage.getWalletFile());
         UpstreamWalletFileException.Kind kind = getUpstreamKind(applied, mayMigrate);
         if(kind == UpstreamWalletFileException.Kind.NEWER) {
             throw new UpstreamWalletFileException(kind, storage.getWalletFile().getName() + " was written by upstream Sparrow 2.5.7 or later, "
                     + "which records a change to the wallet database under the same number as one of this build's own. Sparrow (BLAKE2b) cannot open it.\n\n"
                     + "Set the wallet up here from its seed or keystores instead.");
         } else if(kind == UpstreamWalletFileException.Kind.OLDER) {
-            throw new UpstreamWalletFileException(kind, storage.getWalletFile().getName() + " was last opened by upstream Sparrow 2.5.6 or earlier. "
-                    + "Opening it here would change it so that upstream Sparrow 2.5.7 and later cannot open it.");
+            throw new UpstreamWalletFileException(kind, storage.getWalletFile().getName() + " was last opened by upstream Sparrow 2.5.6 or earlier, "
+                    + "or by Sparrow (BLAKE2b) before 2.5.5-blake2b.2. Opening it here would change it so that upstream Sparrow 2.5.7 and later cannot open it.");
         }
     }
 

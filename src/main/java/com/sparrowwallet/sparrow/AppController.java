@@ -1315,6 +1315,7 @@ public class AppController implements Initializable {
     private void loadWalletFile(File file, boolean forceSameWindow, boolean copied) {
         try {
             Storage storage = new Storage(file);
+            storage.setOwnCopy(copied);
             if(!storage.isEncrypted()) {
                 Storage.LoadWalletService loadWalletService = new Storage.LoadWalletService(storage);
                 loadWalletService.setExecutor(Storage.LoadWalletService.getSingleThreadedExecutor());

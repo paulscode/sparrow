@@ -84,10 +84,25 @@ public class UpstreamWalletFileTest {
     public void anImportCopyOfAnUpstream256FileIsNotRefusedAsUpstreams() throws Exception {
         File walletFile = createFile("imported", migrations(10, null));
         Storage storage = new Storage(PersistenceType.DB, walletFile);
-        storage.setImportCopy(true);
+        storage.setOwnCopy(true);
 
         StorageException exception = Assertions.assertThrows(StorageException.class, storage::loadUnencryptedWallet);
         Assertions.assertFalse(exception instanceof UpstreamWalletFileException, exception.getMessage());
+    }
+
+    /**
+     * Only this build's own wallets folder is trusted. A configured one can be the folder an upstream file is being opened from, set in the same action.
+     */
+    @Test
+    public void aConfiguredWalletsFolderIsNotTrusted() {
+        File previous = com.sparrowwallet.sparrow.io.Config.get().getWalletsDir();
+        try {
+            com.sparrowwallet.sparrow.io.Config.get().setWalletsDir(tempDir.toFile());
+            Assertions.assertFalse(com.sparrowwallet.sparrow.io.UpstreamWallets.isInOwnWalletsFolder(new File(tempDir.toFile(), "wallet.mv.db")));
+            Assertions.assertTrue(com.sparrowwallet.sparrow.io.UpstreamWallets.isInOwnWalletsFolder(new File(com.sparrowwallet.sparrow.io.UpstreamWallets.ownWalletsDir(), "wallet.mv.db")));
+        } finally {
+            com.sparrowwallet.sparrow.io.Config.get().setWalletsDir(previous);
+        }
     }
 
     private static Map<String, String> history(int lastVersion) {

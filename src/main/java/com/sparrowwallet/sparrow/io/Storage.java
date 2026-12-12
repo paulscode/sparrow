@@ -71,15 +71,16 @@ public class Storage {
         return walletFile;
     }
 
-    //A temporary copy made to import from, which may be migrated whoever wrote the original, since the original is not touched
-    private boolean importCopy;
+    //A copy this build has just made of another file - to import from, or of upstream Sparrow's wallet - which may be migrated whoever wrote the
+    //original, since the original is not touched
+    private boolean ownCopy;
 
-    public boolean isImportCopy() {
-        return importCopy;
+    public boolean isOwnCopy() {
+        return ownCopy;
     }
 
-    public void setImportCopy(boolean importCopy) {
-        this.importCopy = importCopy;
+    public void setOwnCopy(boolean ownCopy) {
+        this.ownCopy = ownCopy;
     }
 
     public boolean isEncrypted() throws IOException {
